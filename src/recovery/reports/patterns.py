@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from recovery.db.models import Checkin, DayEpisode
 from recovery.domain import CheckinType, MarkKind
-from recovery.reports.digest import Day, Digest, _ordered_episodes
+from recovery.reports.digest import Day, Digest, _ordered_episodes, fmt_minutes, sleep_span
 from recovery.texts import ru
 
 MIN_CASES = 3
@@ -104,6 +104,18 @@ def _morning_parts(p: Pair) -> list[str]:
     parts: list[str] = []
     if m is None or p.next_day is None:
         return parts
+    night = p.next_day.sleep_before_noon()
+    if night:
+        sessions = ", ".join(
+            f"{sleep_span(s)} "
+            + (
+                f"({fmt_minutes(s.asleep_minutes)})"
+                if s.has_stages and s.asleep_minutes is not None
+                else f"({ru.WATCH_PAIR_NO_STAGES})"
+            )
+            for s in night
+        )
+        parts.append(ru.WATCH_PAIR_SLEEP.format(sessions=sessions))
     if m.sleep_quality:
         parts.append(f"после сна: {ru.SLEEP_LABELS[m.sleep_quality].lower()}")
     if m.sleep_onset:

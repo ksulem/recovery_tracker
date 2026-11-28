@@ -507,3 +507,46 @@ days are collected. Hypotheses are shown as questions ("Помогают ли д
 - Late mode: free text is parked automatically with a one-line reply.
 - Open: whether to ask about videos/purchases/catalogues before sleep; the
   final episode list.
+
+---
+
+## Addendum 3: watch data (sleep and steps)
+
+**Why.** After three weeks the evening check-in was being skipped on the heavy
+days, so the reports knew least about the days that mattered most. A watch
+records sleep and steps without asking anything. It also gives the real sleep
+times the review wanted, without adding a morning question.
+
+**Route.** Health Connect is an on-device store: no cloud API, and reading it
+live needs an Android app on the phone. Its built-in scheduled export to Google
+Drive (a ZIP with one SQLite database) needs nothing installed, and the bot
+stays pull-only with no inbound port:
+
+```
+watch → Mi Fitness → Health Connect → daily export → Google Drive
+                                                        ↓ every few hours
+                              bot: modifiedTime changed? → download → read → store
+```
+
+- `recovery/watch/health_connect.py` reads the export. The layout is Health
+  Connect's internal schema (written against version 28), so every table and
+  column is checked and anything unexpected is refused, not half-read.
+- `recovery/watch/drive.py` fetches the file as a service account that was
+  given read access to the export folder only. No Google SDK: a signed JWT, a
+  token, two HTTPS requests.
+- `recovery/watch/sync.py` imports when the file's modification time changed.
+  Each export holds the whole history, so rows from the export's first day on
+  are replaced and older ones kept. Silent; `/watch` runs it on request.
+- Tables `watch_sleep_sessions`, `watch_daily_steps`; `users.watch_file_modified_utc`
+  and `users.watch_imported_at_utc`. Migration `0007`.
+
+**Guardrails.** Only sleep sessions and daily steps are taken, from one app
+(steps from the phone are never added to the watch's). Shown as recorded under
+"Часы": no score, no target, no total across sessions, and never counted as the
+owner's own record of a day. Sessions the watch wrote without stages keep the
+time asleep empty. No hypotheses are computed from watch data yet.
+
+**Known limits.** Data arrives up to a day late. The export format can change
+with an Android update. If the daily delay or the format becomes a problem, the
+alternative is a small companion app using the Health Connect API and an HTTPS
+endpoint on the bot.

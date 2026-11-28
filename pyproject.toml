@@ -12,6 +12,8 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "pydantic-settings>=2.6",
     "tzdata>=2024.1",
+    # Watch data: signs the Google service-account token request (RS256).
+    "pyjwt[crypto]>=2.9",
 ]
 
 [project.optional-dependencies]

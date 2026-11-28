@@ -42,6 +42,9 @@ services:
       RECOVERY_LOG_LEVEL: ${RECOVERY_LOG_LEVEL:-INFO}
       RECOVERY_DEFAULT_TIMEZONE: ${RECOVERY_DEFAULT_TIMEZONE:-UTC}
       RECOVERY_EMERGENCY_NUMBER: ${RECOVERY_EMERGENCY_NUMBER:-112}
+      # Optional: watch data from Health Connect's export (README, "Watch data").
+      RECOVERY_WATCH_DRIVE_FILE_ID: ${RECOVERY_WATCH_DRIVE_FILE_ID:-}
+      RECOVERY_WATCH_CREDENTIALS_B64: ${RECOVERY_WATCH_CREDENTIALS_B64:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

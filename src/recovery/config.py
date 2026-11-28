@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     evening_reminder_delay_minutes: int = 45
     catchup_window_minutes: int = 120
 
+    # Watch data (optional): Health Connect's scheduled export on Google Drive.
+    # Off unless both the file id and the service-account key are set.
+    watch_drive_file_id: str | None = None
+    watch_credentials_b64: SecretStr | None = None  # the JSON key file, base64-encoded
+    watch_source_package: str = "com.xiaomi.wearable"  # the app the watch writes through
+    watch_check_hours: int = 3  # how often to look for a new export
+
     @field_validator("default_timezone")
     @classmethod
     def _valid_timezone(cls, value: str) -> str:

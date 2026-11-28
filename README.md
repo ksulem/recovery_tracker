@@ -24,6 +24,7 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/discuss` | Add an item to discuss at your next session |
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
+| `/watch` | Optional: bring in sleep and steps from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
 | `/settings` | Times, timezone, session, quiet hours, reminders, the battery, bedtime, evening walk, optional question sets |
 | `/privacy`, `/export_all`, `/delete_me` | What is stored; full JSON export; delete everything |
 
@@ -102,6 +103,68 @@ instead of blaming yourself.
 
 The charge is always your own estimate. The bot never computes a charge or
 assigns a "cost" to activities.
+
+### Watch data (optional)
+
+If you wear a watch whose app writes to Android's **Health Connect** (tested
+with a Xiaomi watch and Mi Fitness), the bot can show two things from it next
+to your answers: **when you slept** and **how many steps** you took. It asks
+nothing extra, and the data is there on days when you skipped a check-in.
+
+```
+### Чт, 12 ноября 2026
+
+**Часы**
+- Сон: 03:23–08:03, сна 4 ч 40 мин
+- Сон без стадий: 09:04–09:57
+- Шаги: 11 815
+
+**Утро**
+- после сна: средне · физическая энергия: 5/10 · …
+```
+
+- Shown as the device recorded it, under its own heading: no rating, no
+  target, no total across sessions. A watch estimates sleep, so the reports say so.
+- "Сон без стадий" is a session the watch wrote without a stage breakdown
+  (Xiaomi does this for short sleep). The time asleep is then left empty.
+- A night belongs to the morning it ends in. "Вечер → следующее утро" shows the
+  night and any return to sleep before noon.
+- Watch data never counts as your own record of a day: a day with only watch
+  data still reads "нет записей".
+- Heart rate, SpO2 and everything else in Health Connect is not read.
+
+How it gets there: Health Connect has no cloud API, but it can export its data
+to Google Drive on a schedule. The bot checks that file every few hours and
+imports it when it has changed. It stays silent about this; `/watch` runs the
+import on request and says how far the data reaches. The data arrives up to a
+day late, which is fine for the reports.
+
+**Setting it up**
+
+1. In your watch's app, turn on syncing with Health Connect.
+2. In Health Connect: *Manage data → Backup and restore → Scheduled export* —
+   Google Drive, **daily**. Put the export in a folder of its own.
+3. Create a Google service account for the bot
+   ([console.cloud.google.com](https://console.cloud.google.com)): a project →
+   *APIs & Services → Library* → enable **Google Drive API** → *IAM & Admin →
+   Service Accounts → Create service account* (no roles needed) → *Keys → Add
+   key → JSON*.
+4. Share the export folder with the service account's e-mail as **Viewer**.
+   That folder is all it can see of your Drive.
+5. On the server, add to `.env` and restart (`docker compose up -d`):
+
+   | Variable | Value |
+   |---|---|
+   | `RECOVERY_WATCH_DRIVE_FILE_ID` | the id of `Health Connect.zip` — the part between `/d/` and `/view` in its Drive link |
+   | `RECOVERY_WATCH_CREDENTIALS_B64` | the JSON key on one line: `base64 -w0 key.json` |
+
+6. Send `/watch` to the bot. It answers with the last day it has sleep and
+   steps for, or says what is wrong (the key, access to the file, the file's format).
+
+The key is a secret: keep it out of the repository and out of chats. The export
+is Health Connect's internal database, not a documented format; if an Android
+update changes it, the bot refuses the file, keeps the data it already has and
+`/watch` says so.
 
 ## What a check-in looks like
 
@@ -301,6 +364,9 @@ docker compose up -d
   about them.
 - Whoever controls the machine can read the database. Run it somewhere you trust.
 - `/export_all` gives you everything; `/delete_me` deletes everything.
+- Watch data, if you connect it, is only *read* from a file on your own Google
+  Drive (sleep times and daily steps). Nothing is sent to Google or anyone else.
+  The export file itself is not encrypted, so it is as private as your Drive.
 - Planned features that would send text or voice to an external service (speech
   recognition, AI extraction) will ask for your consent first. Without consent,
   that data isn't sent.

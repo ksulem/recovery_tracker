@@ -25,6 +25,8 @@ from recovery.db.models import (
     ScheduledPrompt,
     TherapySession,
     User,
+    WatchDailySteps,
+    WatchSleepSession,
 )
 
 PER_USER = [
@@ -39,6 +41,8 @@ PER_USER = [
     SafetyEvent,
     ParkedThought,
     DayEpisode,
+    WatchSleepSession,
+    WatchDailySteps,
 ]
 
 

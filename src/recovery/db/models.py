@@ -169,6 +169,10 @@ class User(Base):
     disabled_features: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list, server_default=text("'{}'::text[]")
     )
+    # Watch data (Health Connect export on Google Drive): which version of the
+    # export file was imported last, and when. Both NULL until the first import.
+    watch_file_modified_utc: Mapped[datetime | None] = utc_column(nullable=True)
+    watch_imported_at_utc: Mapped[datetime | None] = utc_column(nullable=True)
     created_at_utc: Mapped[datetime] = utc_column(default=True)
 
 
@@ -519,6 +523,52 @@ class ParkedThought(LocalTimeMixin, Base):
         Uuid, ForeignKey("discussion_items.id", ondelete="SET NULL")
     )
     resolved_at_utc: Mapped[datetime | None] = utc_column(nullable=True)
+
+
+class WatchSleepSession(Base):
+    """A sleep session recorded by the watch, as found in Health Connect's export.
+
+    Local times come from the UTC offsets the device recorded, not from the
+    owner's timezone setting. Reports group by ``wake_date``: a night belongs
+    to the morning it ends in. ``has_stages`` is false for the short sessions
+    a watch writes without a stage breakdown; then ``asleep_minutes`` is NULL —
+    never a guess.
+    """
+
+    __tablename__ = "watch_sleep_sessions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "record_uid"),
+        Index("ix_watch_sleep_sessions_user_wake", "user_id", "wake_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = user_fk()
+    record_uid: Mapped[str] = mapped_column(Text, nullable=False)  # Health Connect's record id
+    start_at_utc: Mapped[datetime] = utc_column()
+    end_at_utc: Mapped[datetime] = utc_column()
+    local_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    local_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    wake_date: Mapped[date] = mapped_column(Date, nullable=False)
+    has_stages: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    asleep_minutes: Mapped[int | None] = mapped_column(Integer)
+    awake_minutes: Mapped[int | None] = mapped_column(Integer)
+    source_package: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at_utc: Mapped[datetime] = utc_column(default=True)
+
+
+class WatchDailySteps(Base):
+    """Steps the watch counted on one local day (one source only: steps from
+    the phone and from the watch are never added together)."""
+
+    __tablename__ = "watch_daily_steps"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    local_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    steps: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_package: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at_utc: Mapped[datetime] = utc_column(default=True)
 
 
 class Consent(Base):

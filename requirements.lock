@@ -22,6 +22,10 @@ attrs==26.1.0
     # via aiohttp
 certifi==2026.10.23
     # via aiogram
+cffi==2.1.1
+    # via cryptography
+cryptography==50.0.2
+    # via pyjwt
 frozenlist==1.8.0
     # via
     #   aiohttp
@@ -44,6 +48,8 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
+pycparser==3.12
+    # via cffi
 pydantic==2.13.5
     # via
     #   aiogram
@@ -51,6 +57,8 @@ pydantic==2.13.5
 pydantic-core==2.46.5
     # via pydantic
 pydantic-settings==2.16.2
+    # via recovery-companion (pyproject.toml)
+pyjwt==2.15.1
     # via recovery-companion (pyproject.toml)
 python-dotenv==1.2.4
     # via pydantic-settings

@@ -3,12 +3,16 @@
 Rules (spec §7, §13): reflect exactly what was recorded; every dimension is
 shown separately, never averaged; skipped answers are simply absent; missing
 days are stated as such; no interpretation or conclusions.
+
+Watch data (sleep sessions, steps), when connected, is shown next to the
+answers under its own heading — as the device recorded it, never merged into
+the answers and never counted as the owner's own record of a day.
 """
 
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -29,6 +33,8 @@ from recovery.db.models import (
     RecoveryEvent,
     TherapySession,
     User,
+    WatchDailySteps,
+    WatchSleepSession,
 )
 from recovery.domain import (
     CheckinStatus,
@@ -89,10 +95,20 @@ class Day:
     notes: list[Message] = field(default_factory=list)
     episodes: dict[uuid.UUID, list[DayEpisode]] = field(default_factory=lambda: defaultdict(list))
     marks: dict[tuple[uuid.UUID, str], list[str]] = field(default_factory=lambda: defaultdict(list))
+    # From the watch: sleep sessions that ended on this day, steps counted on it.
+    sleep: list[WatchSleepSession] = field(default_factory=list)
+    steps: int | None = None
 
     @property
     def has_records(self) -> bool:
+        """The owner's own records; watch data doesn't make a day "filled in"."""
         return bool(self.checkins or self.notes)
+
+    def sleep_before_noon(self) -> list[WatchSleepSession]:
+        """The night that ended this morning (and any return to sleep before
+        noon) — without afternoon and evening naps."""
+        noon = datetime.combine(self.date, time(12))
+        return [s for s in self.sleep if s.local_start < noon]
 
     def of_type(self, kind: CheckinType) -> list[Checkin]:
         return [c for c in self.checkins if c.checkin_type == kind]
@@ -187,6 +203,28 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
     ).all()
     for m in notes:
         days[m.local_date].notes.append(m)
+
+    sleep = (
+        await session.scalars(
+            select(WatchSleepSession)
+            .where(
+                WatchSleepSession.user_id == user.id,
+                WatchSleepSession.wake_date.between(start, end),
+            )
+            .order_by(WatchSleepSession.local_start)
+        )
+    ).all()
+    for night in sleep:
+        days[night.wake_date].sleep.append(night)
+    steps = (
+        await session.scalars(
+            select(WatchDailySteps).where(
+                WatchDailySteps.user_id == user.id, WatchDailySteps.local_date.between(start, end)
+            )
+        )
+    ).all()
+    for row in steps:
+        days[row.local_date].steps = row.steps
 
     return Digest(start, end, [days[d] for d in sorted(days)])
 
@@ -314,11 +352,37 @@ def _checkin_lines(c: Checkin, day: Day) -> list[str]:
     return lines
 
 
+def fmt_minutes(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} ч {rest:02d} мин" if hours else f"{rest} мин"
+
+
+def sleep_span(s: WatchSleepSession) -> str:
+    return f"{s.local_start:%H:%M}–{s.local_end:%H:%M}"
+
+
+def _watch_block(day: Day) -> list[str]:
+    """What the watch recorded, as recorded: no totals across sessions, no rating."""
+    lines = []
+    for s in day.sleep:
+        start, end = f"{s.local_start:%H:%M}", f"{s.local_end:%H:%M}"
+        if s.has_stages and s.asleep_minutes is not None:
+            asleep = fmt_minutes(s.asleep_minutes)
+            lines.append(ru.WATCH_SLEEP.format(start=start, end=end, asleep=asleep))
+        else:
+            lines.append(ru.WATCH_SLEEP_NO_STAGES.format(start=start, end=end))
+    if day.steps is not None:
+        lines.append(ru.WATCH_STEPS.format(steps=f"{day.steps:,}".replace(",", " ")))
+    return ["", ru.WATCH_TITLE, *(f"- {line}" for line in lines)] if lines else []
+
+
 def render_day(day: Day) -> str:
     out = [f"### {fmt_date(day.date)}"]
     if not day.has_records:
         out.append("_нет записей_")
+        out += _watch_block(day)
         return "\n".join(out)
+    out += _watch_block(day)  # the night comes before the morning's answers
     titles = {
         CheckinType.MORNING: "Утро",
         CheckinType.EVENING: "Вечер",
@@ -466,6 +530,15 @@ def coverage_line(digest: Digest) -> str:
     )
 
 
+def watch_line(digest: Digest) -> str | None:
+    """How much of the period the watch covers — or nothing, if it isn't connected."""
+    nights = sum(1 for d in digest.days if any(s.has_stages for s in d.sleep))
+    days = sum(1 for d in digest.days if d.steps is not None)
+    if not nights and not days:
+        return None
+    return ru.WATCH_COVERAGE.format(nights=nights, days=days, total=digest.total_days)
+
+
 # --- documents ---------------------------------------------------------------------
 async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
     end = local_today(user.timezone)
@@ -477,6 +550,7 @@ async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
         [
             f"# Неделя: {fmt_period(start, end)}",
             coverage_line(digest),
+            *([watch] if (watch := watch_line(digest)) else []),
             "_Только записанные факты, без выводов. Ресурсы показаны по отдельности._",
             *([battery] if battery else []),
             *([wind_down] if wind_down else []),
@@ -538,6 +612,7 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
         "_Фактическая сводка записей: без выводов, интерпретаций и диагнозов._",
         "## Данные за период",
         coverage_line(digest),
+        *([watch] if (watch := watch_line(digest)) else []),
         "## Что хочу обсудить",
     ]
     if items:
