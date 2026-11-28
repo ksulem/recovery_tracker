@@ -406,6 +406,16 @@ questions, reports or reminders after the wind-down boundary, one-line replies.
 - A thought postponed three times gets one gentle offer to move it to the
   session list. "Пусть полежит" is always a fine answer, and unresolved
   thoughts are never counted as failures.
+- **Closing a thought (added after three weeks of use).** The only way to
+  answer "что с ней?" for a walk thought used to be the full evening check-in
+  on the same day; without that check-in the thought stayed open and was
+  offered again the next day. Now a taken thought stays *pending*
+  (`parked_thoughts.taken_on` is set until it is answered) and can be answered
+  in three places: the buttons under the walk message (nothing has to be
+  decided during the walk — they wait), the evening check-in (full or short,
+  on any later day), or a question before the next walk's offer. Still never
+  in the morning. In `/later`, a number button opens one thought directly, so
+  reaching it no longer means tapping "Пусть полежит" on the ones before it.
 - Settings: bedtime and evening walk time (both optional; without them the
   corresponding behaviour is off). If the evening check-in is less than an hour
   before sleep, `/settings` offers to move it.

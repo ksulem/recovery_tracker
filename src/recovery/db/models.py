@@ -506,7 +506,8 @@ class ParkedThought(LocalTimeMixin, Base):
         Uuid, ForeignKey("messages.id", ondelete="SET NULL")
     )
     status: Mapped[str] = mapped_column(Text, nullable=False, default=ThoughtStatus.OPEN)
-    # Local date it was last taken on the evening walk (one thought per day).
+    # Local date it was taken on the evening walk (one thought per day); cleared
+    # once the owner answers "пусть полежит" — set means "что с ней?" is pending.
     taken_on: Mapped[date | None] = mapped_column(Date)
     postponed_count: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=0, server_default=sql_text("0")

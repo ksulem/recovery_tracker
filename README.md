@@ -20,7 +20,7 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/morning`, `/evening` | Short check-ins on buttons. Every question can be skipped; a check-in can be finished early or resumed later |
 | `/now` | Note how you feel right now, outside the schedule |
 | any text | Saved as a diary note, with "📌 На сессию" and "🅿️ На потом" buttons |
-| `/later` | Park a thought for later; without text, list parked thoughts and review them one at a time |
+| `/later` | Park a thought for later; without text, list parked thoughts — open any of them by its number, or review them one at a time |
 | `/discuss` | Add an item to discuss at your next session |
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
@@ -63,12 +63,17 @@ behaviour is off.
 
 | When | What happens |
 |---|---|
-| Before the evening walk | Only if something is parked: "можно взять с собой одну мысль, а можно просто погулять". One thought, only if you ask for it, and nothing to decide during the walk. Never in the morning |
-| Evening check-in | Ends by closing the day: what to do with the walk thought (обдумано · пусть полежит · на сессию · неактуально), "что-то ещё отложить на завтра?", "День закрыт 🌙" |
-| From an hour before bedtime until morning | No reminders or offers. Any message is parked with a one-line reply. `/evening` offers a short version (battery + what to park); after midnight it only offers to park |
+| Before the evening walk | Only if something is parked: "можно взять с собой одну мысль, а можно просто погулять". One thought, only if you ask for it, and nothing to decide during the walk: the buttons under the thought (обдумано · пусть полежит · на сессию · неактуально) wait until you are back. Never in the morning |
+| Evening check-in | Ends by closing the day: what to do with the walk thought, if that is still unanswered, "что-то ещё отложить на завтра?", "День закрыт 🌙" |
+| From an hour before bedtime until morning | No reminders or offers. Any message is parked with a one-line reply. `/evening` offers a short version (battery, the walk thought if it is still unanswered, what to park); after midnight it only offers to park |
 
 - `/later` parks a thought (several, one per line). Without text it lists
-  parked thoughts and lets you review them one at a time.
+  parked thoughts: a number button opens that thought so you can close it,
+  leave it or move it to the session list, and "Разобрать по одной" goes
+  through all of them in order.
+- A thought taken on a walk waits for an answer until you give one. If there
+  was no evening check-in, the question isn't lost: the bot asks it before the
+  next walk's offer instead of handing the same thought out again.
 - If a thought is postponed a third time, the bot offers once to move it to the
   list for your session. "Пусть полежит" is always a fine answer.
 - If the evening check-in is less than an hour before bedtime, `/settings`
@@ -139,7 +144,7 @@ and **Вопросы для проверки гипотез** (evening).
 | 8 | Хочешь отметить состояние подробнее? *(Add more detail? About a minute)* | Да · Нет |
 | ↳ | *If yes:* physical, emotional, social and cognitive resource, overall wellbeing *(each 0–10)*; interest in things *(0–5, from "ничего не хочется" to "хочется нового")*; signs of overload *(e.g. "Хочется, чтобы никто не трогал", "Раздражительность", "Приятное ощущается как нагрузка")* | |
 | 9 | Есть ли что-то важное, что стоит учесть завтра? *(Anything to keep in mind for tomorrow?)* | free text |
-| 10 | *Only if a thought was taken on the walk:* Мысль с прогулки — что с ней? *(The walk thought: what about it?)* | Обдумано · Пусть полежит · На сессию · Неактуально |
+| 10 | *Only if a thought taken on a walk is still unanswered:* Мысль с прогулки — что с ней? *(The walk thought: what about it?)* | Обдумано · Пусть полежит · На сессию · Неактуально |
 | 11 | Что-то ещё крутится в голове? Можно отложить на завтра *(Anything else on your mind? Park it until tomorrow)* | free text, one thought per line · Ничего |
 
 Day episodes replace the earlier two whole-day lists ("что забирало силы" /

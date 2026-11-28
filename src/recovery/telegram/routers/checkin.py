@@ -81,8 +81,8 @@ async def _advance(
     skip = disabled_features(user)
     while (question := next_question(checkin, skip_features=skip)) is not None:
         if question.kind == Kind.THOUGHT:
-            thought = await thoughts.walk_thought_today(engine.session, user)
-            if thought is None:  # nothing was taken on today's walk
+            thought = await thoughts.pending_walk_thought(engine.session, user)
+            if thought is None:  # nothing taken on a walk is waiting for an answer
                 await engine.skip(checkin, question)
                 continue
             text = f"{question.text}\n«{html.escape(thought.text)}»"

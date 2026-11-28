@@ -53,11 +53,14 @@ class BatteryCb(CallbackData, prefix="bt"):
 
 class ThoughtCb(CallbackData, prefix="th"):
     # take | other | walk — the pre-walk offer
+    # prev                — "что с ней?" about an earlier walk's thought, then the offer
     # review | act        — reviewing open thoughts one at a time (/later)
+    # open | one          — one thought picked by number in /later; its card
+    #                       (also the buttons under the walk thought)
     # ssn | keep          — the one-time "move it to the session?" offer
     op: str
     t: str = ""  # thought id, hex
-    a: str = ""  # for "act": done | later | session | drop
+    a: str = ""  # for "act" / "one" / "prev": done | later | session | drop
 
 
 class FeatureCb(CallbackData, prefix="ft"):

@@ -33,7 +33,7 @@ class Kind(StrEnum):
     TEXT = "text"
     GATE = "gate"
     PARK = "park"  # free text → parked thoughts, one per line
-    THOUGHT = "thought"  # what to do with the thought taken on today's walk
+    THOUGHT = "thought"  # what to do with the thought taken on a walk
 
 
 class Target(StrEnum):
@@ -207,7 +207,7 @@ THOUGHT_ACTIONS = (
     Option("drop", ru.BTN_THOUGHT_DROP),
 )
 
-# Closing of the day: the walk thought (only if one was taken today), then
+# Closing of the day: the walk thought (only if one is still unanswered), then
 # "anything else to park until tomorrow?".
 WALK_THOUGHT = Question(
     "walk", ru.Q_WALK_THOUGHT, Kind.THOUGHT, options=THOUGHT_ACTIONS, feature=WALK_FEATURE
@@ -423,12 +423,13 @@ AD_HOC = Flow(
     ),
 )
 
-# Late-evening version: no day review, just the charge and what to park.
+# Late-evening version: no day review, just the charge, the walk thought (if
+# one is still unanswered) and what to park.
 EVENING_SHORT = Flow(
     checkin_type=CheckinType.EVENING,
     intro=ru.INTRO_EVENING_SHORT,
     outro=ru.OUTRO_EVENING_SHORT,
-    questions=(_battery(ru.Q_BATTERY_NOW), PARK),
+    questions=(_battery(ru.Q_BATTERY_NOW), WALK_THOUGHT, PARK),
 )
 
 FLOWS: dict[str, Flow] = {
