@@ -571,6 +571,18 @@ class WatchDailySteps(Base):
     imported_at_utc: Mapped[datetime] = utc_column(default=True)
 
 
+class CycleStart(Base):
+    """The first day of a period, marked by the owner (see ``recovery.cycle``)."""
+
+    __tablename__ = "cycle_starts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    start_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    created_at_utc: Mapped[datetime] = utc_column(default=True)
+
+
 class Consent(Base):
     __tablename__ = "consents"
     __table_args__ = (one_of("kind", ConsentKind),)

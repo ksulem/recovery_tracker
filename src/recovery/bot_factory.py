@@ -17,6 +17,7 @@ from recovery.telegram.middlewares import DbSessionMiddleware, OwnerOnlyMiddlewa
 from recovery.telegram.routers import (
     checkin,
     common,
+    cycle,
     notes,
     privacy,
     reports,
@@ -56,5 +57,6 @@ def build_dispatcher(
     dp.include_router(privacy.make_router())
     dp.include_router(thoughts.make_router())
     dp.include_router(watch.make_router())
+    dp.include_router(cycle.make_router())
     dp.include_router(notes.make_router())  # catch-all for free text: keep last
     return dp

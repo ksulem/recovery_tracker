@@ -67,5 +67,10 @@ class FeatureCb(CallbackData, prefix="ft"):
     f: str  # feature set name, or "back"
 
 
+class CycleCb(CallbackData, prefix="cy"):
+    op: str  # today | yesterday | other | undo
+    d: str = ""  # for "undo": the marked day, ISO
+
+
 class PinCb(CallbackData, prefix="pin"):
     c: str  # check-in id, hex: add its "что занимает мысли" note to the session list

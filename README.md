@@ -25,6 +25,7 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
 | `/watch` | Optional: bring in sleep and steps from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
+| `/cycle` | Optional: mark the first day of a period; the reports then show the cycle day next to each day ([Cycle days](#cycle-days-optional)) |
 | `/settings` | Times, timezone, session, quiet hours, reminders, the battery, bedtime, evening walk, optional question sets |
 | `/privacy`, `/export_all`, `/delete_me` | What is stored; full JSON export; delete everything |
 
@@ -165,6 +166,26 @@ The key is a secret: keep it out of the repository and out of chats. The export
 is Health Connect's internal database, not a documented format; if an Android
 update changes it, the bot refuses the file, keeps the data it already has and
 `/watch` says so.
+
+### Cycle days (optional)
+
+The cycle is context worth having next to energy and sleep. `/cycle` marks the
+first day of a period — one tap, once a cycle ("Началось сегодня" / "Вчера" /
+"Другая дата", where several earlier dates can be typed at once). From then on
+every day in `/week` and `/session` carries its cycle day:
+
+```
+### Сб, 28 ноября 2026 · день цикла 5
+```
+
+- The number is date arithmetic from your own marks, nothing more: no phases,
+  no forecast of the next period, no fertile window.
+- The bot never asks about it and never reminds. If the last mark is more than
+  60 days old, the number is simply left out until there is a new one.
+- A second mark within 10 days of another replaces it — that is how a mis-tap
+  is corrected. "Убрать отметку" removes the latest one.
+- Why by hand: Mi Fitness tracks the cycle but doesn't share it with Health
+  Connect, so it can't come with the watch data.
 
 ## What a check-in looks like
 

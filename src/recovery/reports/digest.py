@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from recovery import winddown
+from recovery import cycle, winddown
 from recovery.battery import in_reserve
 from recovery.clock import local_today
 from recovery.db.models import (
@@ -98,6 +98,8 @@ class Day:
     # From the watch: sleep sessions that ended on this day, steps counted on it.
     sleep: list[WatchSleepSession] = field(default_factory=list)
     steps: int | None = None
+    # Counted from the owner's marks of a period's first day; None without them.
+    cycle_day: int | None = None
 
     @property
     def has_records(self) -> bool:
@@ -119,6 +121,7 @@ class Digest:
     start: date
     end: date
     days: list[Day]
+    cycle_starts: list[date] = field(default_factory=list)  # the marks the days go by
 
     @property
     def total_days(self) -> int:
@@ -226,7 +229,19 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
     for row in steps:
         days[row.local_date].steps = row.steps
 
-    return Digest(start, end, [days[d] for d in sorted(days)])
+    marks = await cycle.starts(
+        session, user, since=start - timedelta(days=cycle.MAX_CYCLE_DAY), until=end
+    )
+    for day in days.values():
+        day.cycle_day = cycle.cycle_day(marks, day.date)
+    # Only the marks some day of the period is actually counted from.
+    used = {
+        day.date - timedelta(days=day.cycle_day - 1)
+        for day in days.values()
+        if day.cycle_day is not None
+    }
+
+    return Digest(start, end, [days[d] for d in sorted(days)], sorted(used))
 
 
 # --- rendering ---------------------------------------------------------------------
@@ -377,7 +392,10 @@ def _watch_block(day: Day) -> list[str]:
 
 
 def render_day(day: Day) -> str:
-    out = [f"### {fmt_date(day.date)}"]
+    header = f"### {fmt_date(day.date)}"
+    if day.cycle_day is not None:
+        header += ru.CYCLE_DAY_SUFFIX.format(day=day.cycle_day)
+    out = [header]
     if not day.has_records:
         out.append("_нет записей_")
         out += _watch_block(day)
@@ -539,6 +557,13 @@ def watch_line(digest: Digest) -> str | None:
     return ru.WATCH_COVERAGE.format(nights=nights, days=days, total=digest.total_days)
 
 
+def cycle_line(digest: Digest) -> str | None:
+    if not digest.cycle_starts:
+        return None
+    dates = ", ".join(fmt_date(d, with_weekday=False) for d in digest.cycle_starts)
+    return ru.CYCLE_COVERAGE.format(dates=dates)
+
+
 # --- documents ---------------------------------------------------------------------
 async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
     end = local_today(user.timezone)
@@ -551,6 +576,7 @@ async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
             f"# Неделя: {fmt_period(start, end)}",
             coverage_line(digest),
             *([watch] if (watch := watch_line(digest)) else []),
+            *([marks] if (marks := cycle_line(digest)) else []),
             "_Только записанные факты, без выводов. Ресурсы показаны по отдельности._",
             *([battery] if battery else []),
             *([wind_down] if wind_down else []),
@@ -613,6 +639,7 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
         "## Данные за период",
         coverage_line(digest),
         *([watch] if (watch := watch_line(digest)) else []),
+        *([marks] if (marks := cycle_line(digest)) else []),
         "## Что хочу обсудить",
     ]
     if items:

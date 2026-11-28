@@ -15,6 +15,7 @@ from recovery.db.models import (
     CheckinMark,
     CheckinSymptom,
     Consent,
+    CycleStart,
     DayEpisode,
     DiscussionItem,
     LoadEvent,
@@ -43,6 +44,7 @@ PER_USER = [
     DayEpisode,
     WatchSleepSession,
     WatchDailySteps,
+    CycleStart,
 ]
 
 

@@ -550,3 +550,25 @@ time asleep empty. No hypotheses are computed from watch data yet.
 with an Android update. If the daily delay or the format becomes a problem, the
 alternative is a small companion app using the Health Connect API and an HTTPS
 endpoint on the bot.
+
+---
+
+## Addendum 4: cycle days
+
+The owner's suggestion: the cycle affects how the body feels, so the reports
+should show where in it each day falls. Mi Fitness tracks the cycle but has no
+Health Connect permission for it (only activity, sleep, heart rate and SpO2),
+and the unofficial Xiaomi cloud clients don't return it either. So the bot
+keeps its own marks: `/cycle` records the first day of a period (table
+`cycle_starts`, migration `0008`), and `recovery/cycle.py` counts days from the
+latest mark.
+
+Guardrails: a day number only — no phases and no predictions; never asked
+about and never reminded; the number is dropped after 60 days without a new
+mark rather than left to drift; shown in the day headers of `/week` and
+`/session` and nowhere computed into anything else yet.
+
+Considered and left out for now: the watch's stress score and "vitality
+score". Neither reaches Health Connect; the stress score is available only
+through Xiaomi's private cloud API, which would mean keeping a token for the
+whole Xiaomi account on the server.
