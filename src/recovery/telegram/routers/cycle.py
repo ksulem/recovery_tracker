@@ -1,5 +1,9 @@
 """/cycle — mark the first day of a period; see which cycle day it is.
 
+An optional feature, off by default (the bot is shared, and not every owner
+has a cycle to track): while it is off, /cycle only offers to turn it on and
+nothing about it appears in the help, the settings summary or the reports.
+
 Used once a cycle, on the owner's initiative. Nothing here is ever sent
 unprompted: no reminders, no forecasts, no "it should have started by now".
 """
@@ -60,7 +64,14 @@ def _result(marked: cycle.Marked) -> str:
     return ru.CYCLE_MARKED.format(date=_d(marked.day))
 
 
+def _off_keyboard() -> InlineKeyboardMarkup:
+    return build([[(ru.BTN_CYCLE_ENABLE, CycleCb(op="on").pack())]])
+
+
 async def cmd_cycle(message: Message, session: AsyncSession, user: User) -> None:
+    if not user.cycle_enabled:
+        await message.answer(ru.CYCLE_OFF, reply_markup=_off_keyboard())
+        return
     text, keyboard = await _status(session, user)
     await message.answer(text, reply_markup=keyboard)
 
@@ -77,6 +88,14 @@ async def on_cycle_button(
         return
     await cb.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
     op = callback_data.op
+    if op == "on":
+        user.cycle_enabled = True
+        text, keyboard = await _status(session, user)
+        await cb.message.answer(text, reply_markup=keyboard)
+        return
+    if not user.cycle_enabled:  # a button of an old message, pressed after turning it off
+        await cb.message.answer(ru.CYCLE_OFF, reply_markup=_off_keyboard())
+        return
     if op == "other":
         await state.set_state(CycleStates.waiting)
         await cb.message.answer(ru.CYCLE_ASK_DATE)
@@ -103,6 +122,10 @@ async def on_cycle_button(
 async def on_cycle_dates(
     message: Message, session: AsyncSession, user: User, state: FSMContext
 ) -> None:
+    if not user.cycle_enabled:
+        await state.set_state(None)
+        await message.answer(ru.CYCLE_OFF, reply_markup=_off_keyboard())
+        return
     days = cycle.parse_dates(message.text or "", local_today(user.timezone))
     if days is None:
         await message.answer(ru.CYCLE_BAD_DATE)  # still waiting: try again or /cancel

@@ -36,7 +36,6 @@ BOT_COMMANDS = [
     BotCommand(command="later", description="Отложить мысль на потом"),
     BotCommand(command="discuss", description="Добавить пункт для сессии"),
     BotCommand(command="session", description="Сводка к сессии"),
-    BotCommand(command="cycle", description="Отметить первый день цикла"),
     BotCommand(command="week", description="Записи за неделю (файл)"),
     BotCommand(command="settings", description="Настройки"),
     BotCommand(command="privacy", description="Данные и приватность"),

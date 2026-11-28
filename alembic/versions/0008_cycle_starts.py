@@ -1,4 +1,5 @@
-"""Cycle context: the first day of a period, marked by the owner.
+"""Cycle days, an optional feature (off by default): the first day of a
+period, marked by the owner.
 
 Revision ID: 0008
 Revises: 0007
@@ -29,7 +30,12 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("user_id", "start_date", name=op.f("pk_cycle_starts")),
     )
+    op.add_column(
+        "users",
+        sa.Column("cycle_enabled", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("users", "cycle_enabled")
     op.drop_table("cycle_starts")

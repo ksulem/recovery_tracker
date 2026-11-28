@@ -568,6 +568,13 @@ about and never reminded; the number is dropped after 60 days without a new
 mark rather than left to drift; shown in the day headers of `/week` and
 `/session` and nowhere computed into anything else yet.
 
+**An opt-in.** The code is shared, and not every owner has a cycle to track.
+`users.cycle_enabled` is false by default; while it is off, `/cycle` only
+offers to turn the feature on, and the help text, the settings summary,
+`/privacy` and the reports don't mention it. The switch is in `/settings →
+🧩 Дополнительно` (the former "Дополнительные вопросы" screen). Turning it off
+keeps the marks and hides them.
+
 Considered and left out for now: the watch's stress score and "vitality
 score". Neither reaches Health Connect; the stress score is available only
 through Xiaomi's private cloud API, which would mean keeping a token for the

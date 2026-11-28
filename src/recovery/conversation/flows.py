@@ -189,7 +189,7 @@ def _options(labels: dict[str, str]) -> tuple[Option, ...]:
 WALK_FEATURE = "walk"
 
 # Optional question sets the owner can switch off in /settings →
-# "Дополнительные вопросы": feature name → (button label, description).
+# "Дополнительно": feature name → (button label, description).
 HYPOTHESES_FEATURE = "hypotheses"
 SLEEP_FEATURE = "sleep"
 FEATURE_SETS: dict[str, tuple[str, str]] = {

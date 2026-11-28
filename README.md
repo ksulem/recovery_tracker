@@ -25,7 +25,7 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
 | `/watch` | Optional: bring in sleep and steps from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
-| `/cycle` | Optional: mark the first day of a period; the reports then show the cycle day next to each day ([Cycle days](#cycle-days-optional)) |
+| `/cycle` | Optional, off by default: mark the first day of a period; the reports then show the cycle day next to each day ([Cycle days](#cycle-days-optional)) |
 | `/settings` | Times, timezone, session, quiet hours, reminders, the battery, bedtime, evening walk, optional question sets |
 | `/privacy`, `/export_all`, `/delete_me` | What is stored; full JSON export; delete everything |
 
@@ -169,10 +169,15 @@ update changes it, the bot refuses the file, keeps the data it already has and
 
 ### Cycle days (optional)
 
-The cycle is context worth having next to energy and sleep. `/cycle` marks the
-first day of a period — one tap, once a cycle ("Началось сегодня" / "Вчера" /
-"Другая дата", where several earlier dates can be typed at once). From then on
-every day in `/week` and `/session` carries its cycle day:
+The cycle is context worth having next to energy and sleep — for those who
+have one. It is **off by default**: until you turn it on, nothing in the help,
+the settings summary, `/privacy` or the reports mentions it. Turn it on in
+`/settings → 🧩 Дополнительно → Дни цикла`, or send `/cycle` and tap "Включить".
+
+`/cycle` then marks the first day of a period — one tap, once a cycle
+("Началось сегодня" / "Вчера" / "Другая дата", where several earlier dates can
+be typed at once). From then on every day in `/week` and `/session` carries its
+cycle day:
 
 ```
 ### Сб, 28 ноября 2026 · день цикла 5
@@ -184,6 +189,8 @@ every day in `/week` and `/session` carries its cycle day:
   60 days old, the number is simply left out until there is a new one.
 - A second mark within 10 days of another replaces it — that is how a mis-tap
   is corrected. "Убрать отметку" removes the latest one.
+- Turning it off hides everything again; the marks are kept in case you turn it
+  back on (`/delete_me` removes them with everything else).
 - Why by hand: Mi Fitness tracks the cycle but doesn't share it with Health
   Connect, so it can't come with the watch data.
 
@@ -195,7 +202,7 @@ unfinished check-in the same day, the bot offers **Продолжить / Нач
 Не сейчас** (continue / start over / not now).
 
 Questions marked 🧩 belong to optional sets that can be switched off in
-`/settings → 🧩 Дополнительные вопросы`: **Как получилось заснуть** (morning)
+`/settings → 🧩 Дополнительно`: **Как получилось заснуть** (morning)
 and **Вопросы для проверки гипотез** (evening).
 
 **Morning** (`/morning`, about a minute)

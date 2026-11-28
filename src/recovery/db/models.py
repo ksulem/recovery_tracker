@@ -169,6 +169,10 @@ class User(Base):
     disabled_features: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list, server_default=text("'{}'::text[]")
     )
+    # Cycle days (see ``recovery.cycle``): off unless the owner turns it on.
+    cycle_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     # Watch data (Health Connect export on Google Drive): which version of the
     # export file was imported last, and when. Both NULL until the first import.
     watch_file_modified_utc: Mapped[datetime | None] = utc_column(nullable=True)

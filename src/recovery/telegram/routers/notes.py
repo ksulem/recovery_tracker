@@ -144,8 +144,8 @@ async def cmd_cancel(message: TgMessage, state: FSMContext) -> None:
     await message.answer(ru.CANCELLED)
 
 
-async def on_unknown_command(message: TgMessage) -> None:
-    await message.answer(ru.UNKNOWN_COMMAND.format(help=ru.HELP))
+async def on_unknown_command(message: TgMessage, user: User) -> None:
+    await message.answer(ru.UNKNOWN_COMMAND.format(help=ru.help_text(user.cycle_enabled)))
 
 
 def make_router() -> Router:

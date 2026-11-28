@@ -229,8 +229,13 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
     for row in steps:
         days[row.local_date].steps = row.steps
 
-    marks = await cycle.starts(
-        session, user, since=start - timedelta(days=cycle.MAX_CYCLE_DAY), until=end
+    # Cycle days are an opt-in: while off, nothing is shown even if marks exist.
+    marks = (
+        await cycle.starts(
+            session, user, since=start - timedelta(days=cycle.MAX_CYCLE_DAY), until=end
+        )
+        if user.cycle_enabled
+        else []
     )
     for day in days.values():
         day.cycle_day = cycle.cycle_day(marks, day.date)

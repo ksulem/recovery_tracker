@@ -68,7 +68,7 @@ class FeatureCb(CallbackData, prefix="ft"):
 
 
 class CycleCb(CallbackData, prefix="cy"):
-    op: str  # today | yesterday | other | undo
+    op: str  # today | yesterday | other | undo | on (turn the feature on)
     d: str = ""  # for "undo": the marked day, ISO
 
 
