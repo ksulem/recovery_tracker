@@ -159,6 +159,11 @@ day late, which is fine for the reports.
    | `RECOVERY_WATCH_DRIVE_FILE_ID` | the id of `Health Connect.zip` — the part between `/d/` and `/view` in its Drive link |
    | `RECOVERY_WATCH_CREDENTIALS_B64` | the JSON key on one line: `base64 -w0 key.json` |
 
+   If you deploy with the CD workflow, you don't have to touch the server:
+   add the `production` environment secrets `WATCH_DRIVE_FILE_ID` and
+   `WATCH_CREDENTIALS_JSON` (the JSON key file's text) instead, and the next
+   deploy writes both lines into `.env` (see [docs/CI_CD.md](docs/CI_CD.md)).
+
 6. Send `/watch` to the bot. It answers with the last day it has sleep and
    steps for, or says what is wrong (the key, access to the file, the file's format).
 

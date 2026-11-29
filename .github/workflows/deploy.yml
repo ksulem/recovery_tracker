@@ -115,12 +115,33 @@ jobs:
           # argument, and used on the server through a throwaway Docker config.
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
+          # Optional (README → Watch data). When set, deploy.sh writes them to
+          # the server's .env, so the key never has to be copied there by hand.
+          WATCH_DRIVE_FILE_ID: ${{ secrets.WATCH_DRIVE_FILE_ID }}
+          WATCH_CREDENTIALS_JSON: ${{ secrets.WATCH_CREDENTIALS_JSON }}
         run: |
           if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$DEPLOY_PATH" ]; then
             echo "::error::DEPLOY_HOST, DEPLOY_USER and DEPLOY_PATH secrets are required (see docs/CI_CD.md)"
             exit 1
           fi
-          printf '%s\n' "$GHCR_TOKEN" | ssh \
+          # The key is stored as the JSON file's text; the bot takes it
+          # base64-encoded on one line. Mask the encoded form too.
+          WATCH_B64=""
+          if [ -n "$WATCH_CREDENTIALS_JSON" ]; then
+            WATCH_B64=$(printf '%s' "$WATCH_CREDENTIALS_JSON" | base64 -w0)
+            echo "::add-mask::$WATCH_B64"
+          fi
+          # Everything secret goes over stdin: the registry token first, then
+          # NAME=VALUE lines for the settings deploy.sh manages.
+          {
+            printf '%s\n' "$GHCR_TOKEN"
+            if [ -n "$WATCH_DRIVE_FILE_ID" ]; then
+              printf 'RECOVERY_WATCH_DRIVE_FILE_ID=%s\n' "$WATCH_DRIVE_FILE_ID"
+            fi
+            if [ -n "$WATCH_B64" ]; then
+              printf 'RECOVERY_WATCH_CREDENTIALS_B64=%s\n' "$WATCH_B64"
+            fi
+          } | ssh \
             -i ~/.ssh/deploy_key -p "$PORT" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
