@@ -17,8 +17,8 @@ from recovery.telegram.keyboards import build
 from recovery.texts import ru
 
 
-async def cmd_privacy(message: Message) -> None:
-    await message.answer(ru.PRIVACY)
+async def cmd_privacy(message: Message, user: User) -> None:
+    await message.answer(ru.privacy_text(user.cycle_enabled))
 
 
 async def cmd_export(message: Message, bot: Bot, session: AsyncSession, user: User) -> None:

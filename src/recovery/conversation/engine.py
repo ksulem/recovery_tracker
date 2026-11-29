@@ -165,7 +165,7 @@ class CheckinEngine:
             self._mark(checkin, question, ANSWERED)
         elif question.kind == Kind.THOUGHT:
             assert isinstance(value, str)
-            thought = await thoughts.walk_thought_today(self.session, self.user)
+            thought = await thoughts.pending_walk_thought(self.session, self.user)
             if thought is not None and await thoughts.resolve(
                 self.session, self.user, thought, thoughts.Action(value)
             ):

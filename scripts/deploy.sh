@@ -8,6 +8,11 @@
 # this pull only, through a throwaway Docker config: ~/.docker/config.json and
 # any other project on the machine are left alone.
 #
+# After the token line, stdin may carry NAME=VALUE lines for the few settings
+# the CD workflow manages (secrets kept in GitHub instead of being typed on the
+# server). They are written to .env before the bot starts. Only the names in
+# MANAGED_SETTINGS are accepted, and values are never printed.
+#
 # Steps: pull → remember the image in .env (RECOVERY_IMAGE) → `docker compose
 # up` (migrations run first, then the bot) → wait until the bot is healthy.
 # If it doesn't get healthy, the previous image is started again. Database
@@ -30,8 +35,13 @@ fail() { log "ERROR: $*"; exit 1; }
 
 # --- registry login (optional, isolated) ------------------------------------------
 TOKEN=""
+SETTINGS=()
 if [ ! -t 0 ]; then
     IFS= read -r TOKEN || true
+    # Read the rest now, so nothing later in the script can swallow it.
+    while IFS= read -r line; do
+        SETTINGS+=("$line")
+    done
 fi
 if [ -n "$TOKEN" ]; then
     DOCKER_CONFIG=$(mktemp -d)
@@ -81,6 +91,34 @@ wait_healthy() {
     log "bot status after $((SECONDS - start))s: $(bot_health)"
     return 1
 }
+
+# --- settings managed by the CD workflow (optional) ---------------------------------
+MANAGED_SETTINGS="RECOVERY_WATCH_DRIVE_FILE_ID RECOVERY_WATCH_CREDENTIALS_B64"
+
+# Replace or add one NAME=VALUE line in .env. Values are limited to base64 and
+# id characters, so they can't break the file or the sed expression.
+set_setting() {
+    local name=$1 value=$2
+    case "$value" in
+        "" | *[!A-Za-z0-9+/=_-]*) log "ignored $name: unexpected characters"; return ;;
+    esac
+    if grep -qxF "$name=$value" .env; then
+        return
+    fi
+    if grep -qE "^$name=" .env; then
+        sed -i "s|^$name=.*|$name=$value|" .env
+    else
+        printf '%s=%s\n' "$name" "$value" >> .env
+    fi
+    log "updated $name in .env"
+}
+
+for line in "${SETTINGS[@]+"${SETTINGS[@]}"}"; do
+    name=${line%%=*}
+    case " $MANAGED_SETTINGS " in
+        *" $name "*) set_setting "$name" "${line#*=}" ;;
+    esac
+done
 
 # --- deploy -----------------------------------------------------------------------
 PREVIOUS=$(current_image)

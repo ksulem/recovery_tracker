@@ -1,12 +1,17 @@
 """Parked thoughts ("на потом"): written down now, dealt with later.
 
 * One thought at a time on the evening walk, only on request.
+* A thought taken on a walk stays *pending* (``taken_on`` is set) until the
+  owner says what to do with it: under the walk message itself, in the evening
+  check-in, or — if neither happened — before the next walk. The question is
+  never dropped silently, and it is never asked in the morning.
 * "Пусть полежит" is always a fine answer; after three postponements the bot
   offers — once — to move the thought to the session list.
 * Unresolved thoughts are never treated as a failure.
 """
 
 import uuid
+from datetime import date
 from enum import StrEnum
 
 from sqlalchemy import and_, func, select
@@ -93,27 +98,42 @@ async def next_open_after(
 
 
 # --- the evening walk --------------------------------------------------------------
-async def walk_thought_today(session: AsyncSession, user: User) -> ParkedThought | None:
+async def pending_walk_thought(
+    session: AsyncSession, user: User, before: date | None = None
+) -> ParkedThought | None:
+    """The thought taken on a walk whose "что с ней?" is still unanswered —
+    the most recently taken one; ``before`` limits it to earlier days."""
+    stmt = select(ParkedThought).where(_open(user), ParkedThought.taken_on.is_not(None))
+    if before is not None:
+        stmt = stmt.where(ParkedThought.taken_on < before)
     return await session.scalar(
-        select(ParkedThought)
-        .where(_open(user), ParkedThought.taken_on == local_today(user.timezone))
-        .limit(1)
+        stmt.order_by(ParkedThought.taken_on.desc(), ParkedThought.seq).limit(1)
     )
 
 
+def _next_after(pool: list[ParkedThought], anchor: ParkedThought) -> ParkedThought:
+    """The first thought written after ``anchor``, wrapping to the oldest."""
+    return ([t for t in pool if t.seq > anchor.seq] or pool)[0]
+
+
 async def take_for_walk(
-    session: AsyncSession, user: User, instead_of: ParkedThought | None = None
+    session: AsyncSession,
+    user: User,
+    instead_of: ParkedThought | None = None,
+    after: ParkedThought | None = None,
 ) -> ParkedThought | None:
-    """Take one open thought for today's walk: the oldest one, or — when the
-    owner asks for another — the next one after ``instead_of`` (wrapping)."""
+    """Take one open thought for today's walk: the oldest one. When the owner
+    asks for another, it is the next one after ``instead_of`` (wrapping), and
+    ``instead_of`` is put back. Right after the owner answered about the
+    previous walk's thought (``after``), it is the next one after that — or
+    that same thought, if it is the only one left."""
     today = local_today(user.timezone)
     candidates = await open_thoughts(session, user)
     if instead_of is not None:
         others = [t for t in candidates if t.id != instead_of.id]
         if not others:
             return None
-        after = [t for t in others if t.seq > instead_of.seq]
-        chosen = (after or others)[0]
+        chosen = _next_after(others, instead_of)
         instead_of.taken_on = None
     else:
         current = next((t for t in candidates if t.taken_on == today), None)
@@ -121,7 +141,11 @@ async def take_for_walk(
             return current  # one thought per walk
         if not candidates:
             return None
-        chosen = candidates[0]
+        if after is None:
+            chosen = candidates[0]
+        else:
+            others = [t for t in candidates if t.id != after.id]
+            chosen = _next_after(others or candidates, after)
     chosen.taken_on = today
     await session.flush()
     return chosen
@@ -135,6 +159,7 @@ async def resolve(
     (once) moving the thought to the session list."""
     if action == Action.LATER:
         thought.postponed_count += 1
+        thought.taken_on = None  # answered: no longer waiting after a walk
         suggest = thought.postponed_count >= SUGGEST_SESSION_AFTER and not thought.session_suggested
         if suggest:
             thought.session_suggested = True

@@ -20,8 +20,10 @@ from recovery.reports.digest import (
     _labels,
     _ordered_episodes,
     episode_name,
+    fmt_minutes,
     onset_text,
     pressure_label,
+    sleep_span,
 )
 from recovery.texts import ru
 
@@ -109,6 +111,18 @@ def _morning_parts(p: Pair) -> list[str]:
     parts: list[str] = []
     if m is None or p.next_day is None:
         return parts
+    night = p.next_day.sleep_before_noon()
+    if night:
+        sessions = ", ".join(
+            f"{sleep_span(s)} "
+            + (
+                f"({fmt_minutes(s.asleep_minutes)})"
+                if s.has_stages and s.asleep_minutes is not None
+                else f"({ru.WATCH_PAIR_NO_STAGES})"
+            )
+            for s in night
+        )
+        parts.append(ru.WATCH_PAIR_SLEEP.format(sessions=sessions))
     if m.sleep_quality:
         parts.append(f"после сна: {ru.SLEEP_LABELS[m.sleep_quality].lower()}")
     onset = onset_text(m)

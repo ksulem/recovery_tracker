@@ -17,12 +17,15 @@ from recovery.telegram.middlewares import DbSessionMiddleware, OwnerOnlyMiddlewa
 from recovery.telegram.routers import (
     checkin,
     common,
+    cycle,
     notes,
     privacy,
     reports,
     setup,
     thoughts,
+    watch,
 )
+from recovery.watch.sync import WatchSetup
 
 
 def build_dispatcher(
@@ -34,11 +37,13 @@ def build_dispatcher(
     settings_changed: SettingsChanged = noop_settings_changed,
     user_deleted: UserDeleted = noop_user_deleted,
     emergency_number: str = "112",
+    watch_setup: WatchSetup | None = None,
 ) -> Dispatcher:
     dp = Dispatcher(
         storage=storage or PostgresStorage(session_factory),
         settings_changed=settings_changed,
         user_deleted=user_deleted,
+        watch_setup=watch_setup,
     )
     # Order matters: drop strangers before anything touches the database.
     dp.update.outer_middleware(OwnerOnlyMiddleware(owner_id))
@@ -51,5 +56,7 @@ def build_dispatcher(
     dp.include_router(reports.make_router())
     dp.include_router(privacy.make_router())
     dp.include_router(thoughts.make_router())
+    dp.include_router(watch.make_router())
+    dp.include_router(cycle.make_router())
     dp.include_router(notes.make_router())  # catch-all for free text: keep last
     return dp
