@@ -672,3 +672,5 @@ CYCLE_DAY_SUFFIX = " · день цикла {day}"
 CYCLE_PERIOD_SUFFIX = ", месячные"
 CYCLE_PERIOD_OPEN = "с {start} (конец не отмечен, в сводке — {days} дн.)"
 CYCLE_COVERAGE = "Цикл: месячные {periods}. _Дни цикла посчитаны от первого дня месячных._"
+# The session brief carries only this note — no dates, no day numbers.
+CYCLE_SESSION_NOTE = "В этот период были месячные — это может влиять на состояние."

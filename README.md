@@ -181,8 +181,7 @@ the settings summary, `/privacy` or the reports mentions it. Turn it on in
 
 `/cycle` then marks the first day of a period — one tap, once a cycle
 ("Началось сегодня" / "Вчера" / "Другая дата"). From then on every day in
-`/week` and `/session` carries its cycle day, and the days of the period itself
-are marked:
+`/week` carries its cycle day, and the days of the period itself are marked:
 
 ```
 ### Сб, 28 ноября 2026 · день цикла 5, месячные
@@ -198,6 +197,9 @@ are marked:
   ("Закончились сегодня" / "вчера" / "Другой день конца").
 - "Другая дата" takes several earlier periods at once, with or without the last
   day: `28.10-01.11, 24.11`.
+- The day numbers are for you, in `/week`. The session brief (`/session`)
+  carries none of this — only one line when a period fell within its days:
+  "В этот период были месячные — это может влиять на состояние."
 - The bot never reminds about the *start* of a period. If the last mark is more
   than 60 days old, the number is simply left out until there is a new one.
 - A second mark within 10 days of another replaces it — that is how a mis-tap

@@ -407,27 +407,80 @@ async def test_cycle_days_in_the_reports(make_client: Any, db: Factory) -> None:
         await client.send("27.10-31.10 24.11-27.11")
         await client.send("/week")
         week = client.documents()[-1].document.data.decode()
-        await client.send("/session")
-        brief = client.documents()[-1].document.data.decode()
         await client.send("/export_all")
         dump = client.documents()[-1].document.data.decode()
 
     assert "цикл" not in before.lower()  # nothing about it until it is marked
-    for text in (week, brief):
-        # The week is 22–28 Nov: the 22nd is day 27 of the cycle marked on 27 Oct.
-        assert "### Вс, 22 ноября 2026 · день цикла 27\n_нет записей_" in text
-        assert "### Пн, 23 ноября 2026 · день цикла 28\n" in text
-        assert "### Вт, 24 ноября 2026 · день цикла 1, месячные" in text
-        assert "### Чт, 26 ноября 2026 · день цикла 3, месячные\n\n**Утро**" in text
-        assert "### Пт, 27 ноября 2026 · день цикла 4, месячные" in text
-        assert "### Сб, 28 ноября 2026 · день цикла 5\n" in text  # the marked end was the 27th
-        assert ru.CYCLE_COVERAGE.format(periods="27–31 октября 2026; 24–27 ноября 2026") in text
+    # The week is 22–28 Nov: the 22nd is day 27 of the cycle marked on 27 Oct.
+    assert "### Вс, 22 ноября 2026 · день цикла 27\n_нет записей_" in week
+    assert "### Пн, 23 ноября 2026 · день цикла 28\n" in week
+    assert "### Вт, 24 ноября 2026 · день цикла 1, месячные" in week
+    assert "### Чт, 26 ноября 2026 · день цикла 3, месячные\n\n**Утро**" in week
+    assert "### Пт, 27 ноября 2026 · день цикла 4, месячные" in week
+    assert "### Сб, 28 ноября 2026 · день цикла 5\n" in week  # the marked end was the 27th
+    assert ru.CYCLE_COVERAGE.format(periods="27–31 октября 2026; 24–27 ноября 2026") in week
+    assert ru.CYCLE_SESSION_NOTE not in week
+
     assert '"cycle_starts"' in dump and '"start_date": "2026-11-24"' in dump
     assert '"end_date": "2026-11-27"' in dump
 
     await client.send("/delete_me")
     await client.click_button(ru.BTN_DELETE_YES)
     assert await _marks(db) == []
+
+
+async def test_the_session_brief_only_notes_that_there_was_a_period(
+    make_client: Any, db: Factory
+) -> None:
+    """The owner's choice for what goes to a session: one line saying a period
+    fell within these days — no dates, no day numbers."""
+    client = make_client()
+    with time_machine.travel(noon(26), tick=False):
+        await client.send("/morning")
+        await client.click_button("Хорошо")
+        await client.click_button(ru.BTN_FINISH)
+    with time_machine.travel(noon(28), tick=False):
+        await _enable(client)
+        await client.click_button(ru.BTN_CYCLE_OTHER)
+        await client.send("27.10-31.10")
+        await client.send("/session")  # 22–28 Nov: cycle days 27…, but no period days
+        without = client.documents()[-1].document.data.decode()
+        await client.click_button(ru.BTN_CLOSE)
+        await client.send("/cycle")
+        await client.click_button(ru.BTN_CYCLE_OTHER)
+        await client.send("24.11-27.11")
+        await client.send("/session")
+        brief = client.documents()[-1].document.data.decode()
+
+    assert "цикл" not in without.lower() and "месячн" not in without.lower()
+    assert f"\n\n{ru.CYCLE_SESSION_NOTE}\n\n## Что хочу обсудить" in brief
+    assert "день цикла" not in brief and "Цикл:" not in brief
+    assert "### Чт, 26 ноября 2026\n\n**Утро**" in brief  # a plain day header
+    assert brief.lower().count("месячн") == 1  # the note, and nothing else
+    assert "С прошлой сессии" not in brief  # and it is not mistaken for anything else
+
+
+async def test_the_period_note_and_the_last_session_note_keep_apart(
+    make_client: Any, db: Factory
+) -> None:
+    client = make_client()
+    with time_machine.travel(noon(21), tick=False):
+        await client.send("/session")
+        await client.click_button(ru.BTN_SESSION_HELD)
+        await client.send("Пробовать паузы между звонками")  # what to keep from the session
+        assert client.last_text() == ru.SESSION_SAVED
+    with time_machine.travel(noon(28), tick=False):
+        await client.send("/session")
+        plain = client.documents()[-1].document.data.decode()
+        await client.click_button(ru.BTN_CLOSE)
+        await _enable(client)
+        await client.click_button(ru.BTN_CYCLE_OTHER)
+        await client.send("24.11-27.11")
+        await client.send("/session")
+        brief = client.documents()[-1].document.data.decode()
+    previous = "## С прошлой сессии\n\n«Пробовать паузы между звонками»"
+    assert previous in plain and ru.CYCLE_SESSION_NOTE not in plain
+    assert previous in brief and brief.count(ru.CYCLE_SESSION_NOTE) == 1
 
 
 # --- an opt-in ----------------------------------------------------------------------------

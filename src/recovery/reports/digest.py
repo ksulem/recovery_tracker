@@ -449,9 +449,9 @@ def _watch_block(day: Day) -> list[str]:
     return ["", ru.WATCH_TITLE, *(f"- {line}" for line in lines)] if lines else []
 
 
-def render_day(day: Day) -> str:
+def render_day(day: Day, cycle_days: bool = True) -> str:
     header = f"### {fmt_date(day.date)}"
-    if day.cycle_day is not None:
+    if cycle_days and day.cycle_day is not None:
         header += ru.CYCLE_DAY_SUFFIX.format(day=day.cycle_day)
         if day.period:
             header += ru.CYCLE_PERIOD_SUFFIX
@@ -485,8 +485,8 @@ def render_day(day: Day) -> str:
     return "\n".join(out)
 
 
-def render_days(digest: Digest) -> str:
-    return "\n\n".join(render_day(d) for d in digest.days)
+def render_days(digest: Digest, cycle_days: bool = True) -> str:
+    return "\n\n".join(render_day(d, cycle_days) for d in digest.days)
 
 
 def reserve_count_line(digest: Digest) -> str | None:
@@ -633,6 +633,12 @@ def cycle_line(digest: Digest) -> str | None:
     return ru.CYCLE_COVERAGE.format(periods=periods)
 
 
+def period_note(digest: Digest) -> str | None:
+    """For the session brief: only that a period fell within these days — no
+    dates and no day numbers (the owner's choice for what she takes to a session)."""
+    return ru.CYCLE_SESSION_NOTE if any(day.period for day in digest.days) else None
+
+
 # --- documents ---------------------------------------------------------------------
 async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
     end = local_today(user.timezone)
@@ -708,7 +714,7 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
         "## Данные за период",
         coverage_line(digest),
         *([watch] if (watch := watch_line(digest)) else []),
-        *([marks] if (marks := cycle_line(digest)) else []),
+        *([period] if (period := period_note(digest)) else []),
         "## Что хочу обсудить",
     ]
     if items:
@@ -724,7 +730,7 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
     if wind_down:
         parts.append(wind_down)
     parts += pattern_sections(digest)
-    parts += ["## По дням", render_days(digest)]
+    parts += ["## По дням", render_days(digest, cycle_days=False)]
     return SessionBrief(
         start=start,
         end=end,

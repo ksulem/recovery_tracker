@@ -577,8 +577,10 @@ never in late mode) asks whether it has ended; "Ещё нет" is stored in
 next day, through day 10. The end can be set or changed in `/cycle` at any
 time, and past periods can be entered as ranges. This is the one question the
 feature asks on its own; the start of a period is still never asked about.
-Reports mark period days in the day header ("день цикла 3, месячные") and list
-the periods the numbers are counted from.
+`/week` marks period days in the day header ("день цикла 3, месячные") and
+lists the periods the numbers are counted from. The session brief shows none of
+that — the owner's choice for what she takes to a session: one line, without
+dates or day numbers, when a period fell within its days.
 
 **An opt-in.** The code is shared, and not every owner has a cycle to track.
 `users.cycle_enabled` is false by default; while it is off, `/cycle` only
