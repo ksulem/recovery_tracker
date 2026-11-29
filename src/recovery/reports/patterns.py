@@ -1,4 +1,4 @@
-"""Evening → next morning, day episodes and the week-2 hypotheses.
+"""Evening → next morning, day episodes, resources and the week-2 hypotheses.
 
 Facts side by side and counts — never averages, never "X caused Y".
 Fewer than ``MIN_CASES`` relevant cases → "данных недостаточно" (spec §7: a
@@ -23,6 +23,7 @@ from recovery.reports.digest import (
     fmt_minutes,
     onset_text,
     pressure_label,
+    resources_text,
     sleep_span,
 )
 from recovery.texts import ru
@@ -33,7 +34,10 @@ EFFECT_SHORT = {"gave": "дало", "took": "забрало", "both": "оба", 
 
 
 def _effect_short(e: DayEpisode) -> str:
-    return EFFECT_SHORT.get(e.effect or "", "без оценки")
+    """'забрало (голове, эмоционально)'; 'оба (дало: эмоционально; забрало: телу)'."""
+    short = EFFECT_SHORT.get(e.effect or "", "без оценки")
+    resources = resources_text(e)
+    return f"{short} ({resources})" if resources else short
 
 
 def short_date(d: date) -> str:
@@ -208,22 +212,153 @@ def episodes_section(digest: Digest) -> str | None:
     for kind, group in sorted(by_kind.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         name = ru.OTHER_SHORT if kind == "other" else ru.EPISODE_LABELS[kind].lower()
         line = f"- {name} — {len(group)}: {_effects(group)}"
-        both = [e for e in group if e.effect == "both"]
-        if both:
-            gave, took = _resources(both, "gave"), _resources(both, "took")
-            details = []
-            if gave:
-                details.append(f"дало: {gave}")
-            if took:
-                details.append(f"забрало: {took}")
-            if details:
-                line += f" (при «оба» — {'; '.join(details)})"
+        gave, took = _resources(group, "gave"), _resources(group, "took")
+        details = []
+        if gave:
+            details.append(f"дало: {gave}")
+        if took:
+            details.append(f"забрало: {took}")
+        if details:
+            line += f" ({'; '.join(details)})"
         for choice in ("wanted", "needed"):
             chosen = [e for e in group if e.choice == choice]
             if chosen:
                 line += f"; {ru.CHOICE_LABELS[choice].lower()}: {_effects(chosen)}"
         lines.append(line + _enough(len(group)))
     return "\n\n".join([ru.EPISODES_SECTION_TITLE, "\n".join(lines)])
+
+
+# --- resources: what took from each one, and how those days went ---------------------
+def _counted(names: Iterable[str]) -> str:
+    """'работа, умственные задачи 3 · решения 2' — names may contain commas."""
+    return " · ".join(f"{name} {n}" for name, n in Counter(names).most_common())
+
+
+def _pct(value: int | None) -> str:
+    return "—" if value is None else f"{value}%"
+
+
+def _same_morning(p: Pair) -> Checkin | None:
+    mornings = p.day.of_type(CheckinType.MORNING)
+    return mornings[0] if mornings else None
+
+
+def _fully_attributed(p: Pair) -> bool:
+    """The evening says what took from what — so "nothing took from the head
+    that day" is a recorded fact, not a gap. False while any episode is unrated
+    (over the cap, skipped) or took something without naming the resource (a
+    skip, or a record from before the resources were asked for "забрало")."""
+    episodes = p.day.episodes.get(p.evening.id, [])
+    if not episodes:
+        return (p.evening.answers or {}).get("ep") == ["none"]
+    return all(e.effect and (e.effect not in ("took", "both") or e.took) for e in episodes)
+
+
+def _day_course(group: list[Pair]) -> str:
+    """How the days of these evenings went: only what was recorded, side by side."""
+    parts = []
+    compared = Counter(
+        p.evening.comparison_to_morning for p in group if p.evening.comparison_to_morning
+    )
+    if compared:
+        counts = ", ".join(
+            f"{label.lower()} {compared[key]}"
+            for key, label in ru.COMPARISON_LABELS.items()
+            if compared[key]
+        )
+        parts.append(f"к вечеру по сравнению с утром: {counts}")
+    spans = []
+    for p in group:
+        morning = _same_morning(p)
+        start = morning.battery_pct if morning is not None else None
+        if start is not None or p.evening.battery_pct is not None:
+            # Marks made in the daytime (/now) show where on the way the charge was.
+            marks = [
+                f"{c.battery_pct}% (в {c.local_ts:%H:%M})"
+                for c in p.day.of_type(CheckinType.AD_HOC)
+                if c.battery_pct is not None and c.local_ts < p.evening.local_ts
+            ]
+            spans.append(" → ".join([_pct(start), *marks, _pct(p.evening.battery_pct)]))
+    if spans:
+        parts.append(f"заряд утром → вечером: {', '.join(spans)}")
+    next_mornings = _charges(p.morning for p in group)
+    if next_mornings != "—":
+        parts.append(f"на следующее утро: {next_mornings}")
+    return "; ".join(parts)
+
+
+def _resource_block(resource: str, pair_list: list[Pair]) -> str | None:
+    def touched(attr: str) -> list[tuple[Pair, DayEpisode]]:
+        return [
+            (p, e)
+            for p in pair_list
+            for e in _ordered_episodes(p.evening, p.day)
+            if resource in getattr(e, attr)
+        ]
+
+    def sources(label: str, found: list[tuple[Pair, DayEpisode]]) -> str:
+        evenings = list(dict.fromkeys(short_date(p.day.date) for p, _ in found))
+        return (
+            f"- что {label} — эпизодов: {len(found)}, вечеров: {len(evenings)} "
+            f"({', '.join(evenings)}): {_counted(episode_name(e) for _, e in found)}"
+        )
+
+    took, gave = touched("took"), touched("gave")
+    if not took and not gave:
+        return None
+    lines = [ru.RESOURCE_HEADING.format(name=ru.RESOURCE_NAMES[resource])]
+    if took:
+        lines.append(sources("забирало", took))
+    if gave:
+        lines.append(sources("давало", gave))
+
+    took_ids = {p.evening.id for p, _ in took}
+    drained = [p for p in pair_list if p.evening.id in took_ids]
+    spared = [p for p in pair_list if p.evening.id not in took_ids and _fully_attributed(p)]
+    groups = [("когда забирало", drained), ("когда не забирало", spared)] if drained else []
+    for label, group in groups:
+        if group:
+            course = _day_course(group)
+            line = f"- {label}: {len(group)} веч."
+            lines.append((f"{line} — {course}" if course else line) + _enough(len(group)))
+    signs = Counter(
+        sign for p in drained for sign in {s for found in p.day.symptoms.values() for s in found}
+    )
+    if signs:
+        counted = " · ".join(
+            f"{_label(sign, ru.SYMPTOM_LABELS)} {n}" for sign, n in signs.most_common()
+        )
+        lines.append(f"- признаки перегрузки в дни, когда забирало: {counted}")
+    scores = []
+    for label, group in groups:
+        values = [getattr(p.evening, f"{resource}_score") for p in group]
+        values = [str(v) for v in values if v is not None]
+        if values:
+            scores.append(f"{label} — {', '.join(values)}")
+    if scores:
+        lines.append(f"- оценка этого ресурса вечером (0–10): {'; '.join(scores)}")
+    return "\n".join(lines)
+
+
+def resources_section(digest: Digest) -> str | None:
+    """Per resource: the episodes that took from it and gave to it, and the
+    same days as a whole — charge in the morning and in the evening, the next
+    morning, signs of overload — next to the evenings when nothing took from it.
+    This is where "how and because of what a resource runs out" can be seen;
+    it is read from the same evening answers as everything else."""
+    pair_list = pairs(digest)
+    blocks = [
+        block
+        for resource in ru.RESOURCE_NAMES
+        if (block := _resource_block(resource, pair_list)) is not None
+    ]
+    if not blocks:
+        return None
+    unclear = sum(
+        1 for p in pair_list if p.day.episodes.get(p.evening.id) and not _fully_attributed(p)
+    )
+    tail = [ru.RESOURCES_UNCLEAR.format(count=unclear)] if unclear else []
+    return "\n\n".join([ru.RESOURCES_SECTION_TITLE, ru.RESOURCES_DISCLAIMER, *blocks, *tail])
 
 
 # --- hypotheses ----------------------------------------------------------------------

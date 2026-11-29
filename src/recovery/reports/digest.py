@@ -321,16 +321,30 @@ def onset_text(c: Checkin) -> str | None:
     return text
 
 
+def resources_text(e: DayEpisode) -> str:
+    """Which resources the episode touched: 'голове, эмоционально' when the
+    effect itself says the direction ("забрало силы"), and
+    'дало: эмоционально; забрало: телу' when it doesn't ("и то, и другое")."""
+    parts = []
+    for values, effect, verb, note in (
+        (e.gave, "gave", "дало", e.gave_note),
+        (e.took, "took", "забрало", e.took_note),
+    ):
+        if values:
+            text = _labels(values, ru.RESOURCE_LABELS, note)
+            parts.append(text if e.effect == effect else f"{verb}: {text}")
+    return "; ".join(parts)
+
+
 def episode_text(e: DayEpisode) -> str:
-    """'общение с близкими — и то, и другое (дало: эмоционально; забрало: телу; по желанию)'."""
+    """'общение с близкими — и то, и другое (дало: эмоционально; забрало: телу; по желанию)';
+    'работа, умственные задачи — забрало силы (голове)'."""
     text = episode_name(e)
     if e.effect:
         text += f" — {ru.EFFECT_LABELS[e.effect].lower()}"
     details = []
-    if e.gave:
-        details.append(f"дало: {_labels(e.gave, ru.RESOURCE_LABELS, e.gave_note)}")
-    if e.took:
-        details.append(f"забрало: {_labels(e.took, ru.RESOURCE_LABELS, e.took_note)}")
+    if e.gave or e.took:
+        details.append(resources_text(e))
     if e.choice:
         details.append(ru.CHOICE_LABELS[e.choice].lower())
     if details:
@@ -579,13 +593,14 @@ async def wind_down_section(session: AsyncSession, user: User, digest: Digest) -
 
 
 def pattern_sections(digest: Digest) -> list[str]:
-    """Evening → next morning, episodes and hypotheses (see reports.patterns)."""
+    """Evening → next morning, episodes, resources and hypotheses (see reports.patterns)."""
     # Imported here: patterns builds on the Day/Digest types defined in this module.
     from recovery.reports import patterns
 
     sections = (
         patterns.evening_to_morning_section(digest),
         patterns.episodes_section(digest),
+        patterns.resources_section(digest),
         patterns.hypotheses_section(digest),
     )
     return [s for s in sections if s]

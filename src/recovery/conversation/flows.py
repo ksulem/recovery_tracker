@@ -207,6 +207,11 @@ FEATURE_SETS: dict[str, tuple[str, str]] = {
 
 MAX_RATED_EPISODES = 3  # "как это было?" for at most three episodes an evening
 SOCIAL_AND_CHORES = frozenset({"close_people", "work_social", "crowd", "chores"})
+# Every rated episode names the resource it touched — not only "и то, и другое".
+# The resources report (reports/patterns.py) is built from exactly these answers:
+# without them "работа — забрало силы" doesn't say which resource went.
+GAVE_SOMETHING = frozenset({"gave", "both"})
+TOOK_SOMETHING = frozenset({"took", "both"})
 
 THOUGHT_ACTIONS = (
     Option("done", ru.BTN_THOUGHT_DONE),
@@ -350,7 +355,7 @@ EVENING = Flow(
             target=Target.EPISODE_GAVE,
             options=_options(ru.RESOURCE_LABELS),
             each="ep",
-            when=("rate.{item}", frozenset({"both"})),
+            when=("rate.{item}", GAVE_SOMETHING),
         ),
         Question(
             "gnote",
@@ -367,7 +372,7 @@ EVENING = Flow(
             target=Target.EPISODE_TOOK,
             options=_options(ru.RESOURCE_LABELS),
             each="ep",
-            when=("rate.{item}", frozenset({"both"})),
+            when=("rate.{item}", TOOK_SOMETHING),
         ),
         Question(
             "tnote",

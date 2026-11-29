@@ -76,6 +76,8 @@ async def test_other_episode_and_resource(make_client: Any, db: Factory) -> None
         await client.send("Ремонт у соседей")
         assert client.last_text() == "Хобби — как это было?"
         await client.click_button("Дало силы")
+        assert client.last_text().startswith("Хобби: что дало?")
+        await client.click_button(ru.BTN_SKIP)  # which resource: skippable like the rest
         assert client.last_text() == "Другое — как это было?"
         await client.click_button("И то, и другое")
         await client.click_button("Другое")

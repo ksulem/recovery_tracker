@@ -287,7 +287,9 @@ def _subset_of(column: str, enum: type[StrEnum]) -> CheckConstraint:
 
 class DayEpisode(LocalTimeMixin, Base):
     """Something notable in the day and what it did: gave, took, both or
-    neither — and, for "both", which resources it gave and which it took."""
+    neither — and which resources it gave and which it took. (Until the
+    resources report, the resources were asked only for "both"; older rows
+    with ``effect`` gave/took have them empty.)"""
 
     __tablename__ = "day_episodes"
     __table_args__ = (

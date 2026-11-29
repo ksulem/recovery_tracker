@@ -81,6 +81,9 @@ async def test_switched_off_sets_are_not_asked(make_client: Any, db: Factory) ->
         await client.click_button("Общение с близкими")
         await client.click_button(ru.BTN_DONE)
         await client.click_button("Дало силы")
+        assert client.last_text().startswith("Общение с близкими: что дало?")  # always asked
+        await client.click_button("Эмоционально")
+        await client.click_button(ru.BTN_DONE)
         assert client.last_text() == ru.Q_PLEASANT_ENERGY  # no "why", no preoccupation
         await client.click_button(ru.BTN_SKIP)
         assert client.last_text() == ru.Q_MORE_DETAILS  # no pressure, even on an even day

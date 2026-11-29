@@ -579,3 +579,49 @@ Considered and left out for now: the watch's stress score and "vitality
 score". Neither reaches Health Connect; the stress score is available only
 through Xiaomi's private cloud API, which would mean keeping a token for the
 whole Xiaomi account on the server.
+
+---
+
+## Addendum 5: how and because of what a resource runs out
+
+**Why.** With the psychologist the owner found that the cognitive resource is
+the hard one to keep track of: it runs out without being noticed. The bot had
+it only as an optional 0–10 rating at the end of the day ("подробнее"), and
+"работа — забрало силы" didn't say *what* it took: the resources were asked
+only for "и то, и другое". The request was explicitly not a separate "head"
+question or its own report, but a mechanism woven into what is already
+recorded.
+
+**What changed.**
+- Evening: "что дало?" now follows "Дало силы" as well as "И то, и другое",
+  and "что забрало?" follows "Забрало силы". Same question, same columns
+  (`day_episodes.gave` / `took`), no migration. The cost: two more taps (a
+  resource and "Готово") for each episode rated "дало" or "забрало".
+- Reports: a **Ресурсы** section between the episodes and the hypotheses
+  (`reports/patterns.py: resources_section`), one block per resource that was
+  named:
+  - *because of what* — the episodes that took from it and gave to it, counted,
+    with the evenings they came from;
+  - *how* — the evenings when something took from it next to those when nothing
+    did: the evening compared with the morning, the charge from the morning
+    through any `/now` marks to the evening, the next morning's charge; the
+    signs of overload on those days; the evening rating of that resource when
+    the detailed block was answered.
+- "Вечер → следующее утро" and "Эпизоды за период" name the resources too.
+
+**Guardrails kept.** Nothing is computed into a level and nothing is guessed
+(work is not assumed to be "the head"): the section only regroups answers.
+Counts and facts side by side, "данных недостаточно" under three evenings. An
+evening counts as "nothing took from it" only when every episode was rated and
+every draining one named its resource; other evenings — including the ones
+recorded before this change — are left out and counted on a line of their own.
+
+**Known limits.**
+- It reads the evening check-in, which is the one that gets skipped on heavy
+  days (Addendum 3). Those days stay blind here, too.
+- Within a day there is the morning charge, any `/now` marks and the evening:
+  no reading of a single resource in the daytime, by design — no extra prompt
+  was added.
+- The signs of overload have one sign that is plainly about the head
+  ("трудно сосредоточиться"); the owner's own signs can go in via "Другое" for
+  now, and into the list once they are named.

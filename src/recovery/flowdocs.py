@@ -110,7 +110,10 @@ def _condition(flow: Flow, q: Question) -> str | None:
     if q.when is not None:
         ref = _find(flow, q.when[0])
         assert ref is not None, q.when
-        values = " / ".join(f"«{_short_option(ref.option_label(v))}»" for v in sorted(q.when[1]))
+        # In the order of the buttons: «Дало силы» / «И то, и другое».
+        values = " / ".join(
+            f"«{_short_option(o.label)}»" for o in ref.options if o.value in q.when[1]
+        )
         verb = "выбрано" if ref.kind == Kind.MULTI else "ответ"
         parts.append(f"{COND_NAMES.get(ref.id, SHORT[ref.id])}: {verb} {values}")
     if q.items is not None and q.each is not None:

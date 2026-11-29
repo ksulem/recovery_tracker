@@ -43,8 +43,18 @@ bot stops the normal flow and shows an emergency number.
   morning (sleep, falling asleep, what happened before sleep, charge), plus
   how often the morning charge was lower than the evening one.
 - **Эпизоды за период:** per kind of episode, how many times it gave, took,
-  did both or neither. For "both", which resources it gave and took; split by
+  did both or neither, and which resources it gave and took; split by
   "по желанию / по необходимости".
+- **Ресурсы: что забирало и что давало:** the same answers turned around, one
+  block per resource (physical, emotional, social, cognitive). *Because of
+  what* it runs out: the episodes that took from it and the ones that gave to
+  it, counted. *How*: the evenings when something took from it next to the
+  evenings when nothing did — how the evening compared with the morning, the
+  charge from the morning through any `/now` marks to the evening, the next
+  morning's charge, the signs of overload on those days and the evening rating
+  of that resource. Evenings where an episode wasn't rated, or took something
+  without saying what, stay out of "nothing took from it" and are counted
+  separately.
 - **Гипотезы:** the week-2 hypotheses as questions, each with the matching
   facts and counts side by side.
 
@@ -238,7 +248,7 @@ and **Вопросы для проверки гипотез** (evening).
 | 3 | 🧩 Сколько сегодня было обязательств? *(How many obligations today?)* | Не было · Немного · Много |
 | 4 | Что было заметного сегодня? *(What was notable today?)* — the day's episodes | several of: Общение с близкими · Общение по работе или обязательное · Много людей, новые люди · Работа, умственные задачи · Быт · Прогулка, движение · Хобби · Сериалы, книги, игры · Побыть в одиночестве · Сон, отдых · Переживания · Решения · Требования к себе · or Ничего особенного |
 | ↳ | *For each of the first three picked:* «… — как это было?» *(How was it?)* | Дало силы · Забрало силы · И то, и другое · Почти не повлияло |
-| ↳ | *Only for "И то, и другое":* «…: что дало?» and «…: что забрало?» | several of: Эмоционально · Телу · Общение · Голове |
+| ↳ | *After "Дало силы" or "И то, и другое":* «…: что дало?» *After "Забрало силы" or "И то, и другое":* «…: что забрало?» | several of: Эмоционально · Телу · Общение · Голове |
 | ↳ | 🧩 *Social contact and chores:* «… — по своему желанию или по необходимости?» | По желанию · По необходимости |
 | 5 | 🧩 Есть ли что-то, о чём постоянно думаешь, или ситуация, которая продолжает занимать? *(Anything you keep thinking about?)* | Нет · Немного · Да, сильно; if yes, an optional short note with a "📌 На сессию" button |
 | 6 | Остались ли силы на что-нибудь приятное? *(Any energy left for something pleasant?)* | Да, и получилось · Хотелось, но не было сил · Ничего не хотелось · Не знаю |
@@ -254,6 +264,12 @@ Day episodes replace the earlier two whole-day lists ("что забирало �
 tell what it gave and what it took. Now each episode says it: for example,
 "общение с близкими — и то, и другое (дало эмоционально; забрало силы тела;
 по желанию)". Older records keep showing as they were stored.
+
+Every rated episode also names the resource it touched — "работа, умственные
+задачи — забрало силы (голове)" — not only the "и то, и другое" ones. That is
+what the reports' **Ресурсы** section is read from, so a resource that is hard
+to keep track of (the head, for one) shows up through what was already being
+answered, without a question of its own.
 
 **Right now** (`/now`: "Отметить состояние сейчас", for when you feel bad between check-ins)
 

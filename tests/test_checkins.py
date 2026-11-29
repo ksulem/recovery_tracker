@@ -136,6 +136,11 @@ async def test_evening_with_day_episodes(make_client: Any, db: Factory) -> None:
         await client.click_button("По желанию")
         assert client.last_text() == "Переживания — как это было?"
         await client.click_button("Забрало силы")
+        # Not only for "и то, и другое": every rated episode names the resource.
+        assert client.last_text().startswith("Переживания: что забрало?")
+        await client.click_button("Эмоционально")
+        await client.click_button("Голове")
+        await client.click_button(ru.BTN_DONE)
         assert client.last_text() == ru.Q_PREOCCUPATION  # no "why" for worries
         await client.click_button("Нет")
         await client.click_button("Не знаю")
@@ -158,7 +163,13 @@ async def test_evening_with_day_episodes(make_client: Any, db: Factory) -> None:
         ["physical", "social"],
         "wanted",
     )
-    assert (episodes["worries"].effect, episodes["worries"].choice) == ("took", None)
+    worries = episodes["worries"]
+    assert (worries.effect, worries.gave, worries.took, worries.choice) == (
+        "took",
+        [],
+        ["emotional", "cognitive"],
+        None,
+    )
     assert marks == ["guilt_resting"]
     [c] = await _checkins(db)
     assert (c.obligations, c.preoccupation, c.pleasant_energy) == ("some", "none", "unknown")

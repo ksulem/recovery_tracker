@@ -551,6 +551,26 @@ NOT_ENOUGH_DATA = "(данных недостаточно)"
 EVENING_MORNING_TITLE = "## Вечер → следующее утро"
 LOWER_BY_MORNING = "Утром заряд был ниже, чем накануне вечером: {count} из {total} пар."
 EPISODES_SECTION_TITLE = "## Эпизоды за период"
+RESOURCES_SECTION_TITLE = "## Ресурсы: что забирало и что давало"
+RESOURCES_DISCLAIMER = (
+    "_По каждому ресурсу — эпизоды, у которых он отмечен в «что забрало» и «что дало», "
+    "и как прошли те же дни. Это записанные факты рядом и подсчёты: совпадение не значит, "
+    "что одно вызывает другое. Меньше трёх вечеров — данных недостаточно._"
+)
+# The resource as the reports name it; the answer buttons say it shorter
+# (RESOURCE_LABELS: «Голове», «Телу», …). The blocks come in this order — the
+# same as in the day's "Ресурсы (0–10)" line.
+RESOURCE_NAMES = {
+    "physical": "Физический ресурс («телу»)",
+    "emotional": "Эмоциональный ресурс («эмоционально»)",
+    "social": "Социальный ресурс («общение»)",
+    "cognitive": "Когнитивный ресурс («голове»)",
+}
+RESOURCE_HEADING = "**{name}**"
+RESOURCES_UNCLEAR = (
+    "Вечеров, где у эпизода нет оценки или не отмечено, что именно он забрал: {count}. "
+    "В строку «когда не забирало» они не входят."
+)
 HYPOTHESES_SECTION_TITLE = "## Гипотезы: что видно в записях"
 HYPOTHESES_DISCLAIMER = (
     "_Это не выводы: только записанные факты рядом и подсчёты. Совпадение не значит, "

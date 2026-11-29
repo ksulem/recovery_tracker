@@ -130,6 +130,8 @@ async def test_week_export_reflects_exactly_the_records(make_client: Any, db: Fa
         await client.click_button("Работа")
         await client.click_button(ru.BTN_DONE)
         await client.click_button("Забрало силы")
+        await client.click_button("Голове")
+        await client.click_button(ru.BTN_DONE)
         await client.click_button(ru.BTN_SKIP)  # energy
         await client.click_button(ru.BTN_YES)
         for score in ("8", "2", "3", "4", "5"):
@@ -153,7 +155,7 @@ async def test_week_export_reflects_exactly_the_records(make_client: Any, db: Fa
     assert "- Заряд: 20%" in text
     assert "## Батарейка\n\n- Вт, 3 ноября 2026: утро 40%\n- Чт, 5 ноября 2026: вечер 20%" in text
     assert "резерва" not in text  # no reserve set → no reserve count
-    assert "Эпизоды дня:\n  - работа, умственные задачи — забрало силы" in text
+    assert "Эпизоды дня:\n  - работа, умственные задачи — забрало силы (голове)" in text
     # Each resource separately; no average anywhere.
     assert (
         "Ресурсы (0–10): физический 8 · эмоциональный 2 · социальный 3 · когнитивный 4 · "
