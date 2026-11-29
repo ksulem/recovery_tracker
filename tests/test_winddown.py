@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import pytest
@@ -338,6 +338,187 @@ async def test_third_postponement_offers_the_session(make_client: Any, db: Facto
     assert (t.status, t.session_suggested) == (ThoughtStatus.TO_SESSION, True)
     async with db() as s:
         assert (await s.scalars(select(DiscussionItem.text))).all() == ["Отношения с мамой"]
+
+
+# --- closing a thought taken on a walk ---------------------------------------------
+async def _take_on_walk(client: Any, db: Factory, user: User, day: int) -> None:
+    with time_machine.travel(local(day, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+        await client.click_button(ru.BTN_TAKE_ONE)
+
+
+def _resolved(text: str, action: str) -> str:
+    return ru.THOUGHT_RESOLVED.format(text=text, result=ru.THOUGHT_ACK[action])
+
+
+@pytest.mark.parametrize(
+    ("button", "action", "status", "postponed"),
+    [
+        ("Обдумано", "done", ThoughtStatus.DONE, 0),
+        ("Пусть полежит", "later", ThoughtStatus.OPEN, 1),
+    ],
+)
+async def test_walk_thought_is_answered_under_its_own_message(
+    make_client: Any, db: Factory, button: str, action: str, status: str, postponed: int
+) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Отчёт для клиента")
+    await _take_on_walk(client, db, user, 16)
+    keyboard = client.last_with_keyboard().reply_markup.inline_keyboard
+    assert [b.text for row in keyboard for b in row] == [
+        ru.BTN_THOUGHT_DONE,
+        ru.BTN_THOUGHT_LATER,
+        ru.BTN_THOUGHT_SESSION,
+        ru.BTN_THOUGHT_DROP,
+        ru.BTN_ANOTHER,
+    ]
+    with time_machine.travel(local(16, 19, 30), tick=False):  # back from the walk
+        await client.click_button(button)
+        assert client.last_text() == _resolved("Отчёт для клиента", action)
+        assert client.session.requests[-1].reply_markup is None
+    with time_machine.travel(local(16, 20, 45), tick=False):
+        await _evening_to_closing(client)
+        assert client.last_text() == ru.Q_PARK  # answered already: not asked twice
+    [t] = await _thoughts(db)
+    assert (t.status, t.postponed_count) == (status, postponed)
+    if status == ThoughtStatus.OPEN:
+        assert t.taken_on is None  # no longer waiting for an answer
+
+
+async def test_unanswered_walk_thought_is_asked_before_the_next_walk(
+    make_client: Any, db: Factory
+) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Первая\nВторая")
+    await _take_on_walk(client, db, user, 16)
+    assert "«Первая»" in client.last_text()
+    # No evening check-in on the 16th: the question must not get lost.
+    with time_machine.travel(local(17, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+        assert client.last_text() == ru.PRE_WALK_PREVIOUS.format(text="Первая")
+        await client.click_button("Пусть полежит")
+        offer = ru.PRE_WALK.format(count=2)
+        assert client.last_text() == f"{_resolved('Первая', 'later')}\n\n{offer}"
+        await client.click_button(ru.BTN_TAKE_ONE)
+        assert "«Вторая»" in client.last_text()  # not the same thought once more
+    taken = {t.text: (t.status, t.postponed_count, t.taken_on) for t in await _thoughts(db)}
+    assert taken == {
+        "Первая": (ThoughtStatus.OPEN, 1, None),
+        "Вторая": (ThoughtStatus.OPEN, 0, date(2026, 11, 17)),
+    }
+
+
+async def test_the_only_thought_can_be_closed_or_taken_again(make_client: Any, db: Factory) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Единственная")
+    await _take_on_walk(client, db, user, 16)
+    with time_machine.travel(local(17, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+        await client.click_button("Пусть полежит")
+        await client.click_button(ru.BTN_TAKE_ONE)
+        assert "«Единственная»" in client.last_text()  # nothing else to take
+    with time_machine.travel(local(18, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+        assert client.last_text() == ru.PRE_WALK_PREVIOUS.format(text="Единственная")
+        await client.click_button("Неактуально")
+        assert client.last_text() == f"{_resolved('Единственная', 'drop')}\n\n{ru.JUST_WALK}"
+        assert client.session.requests[-1].reply_markup is None
+    [t] = await _thoughts(db)
+    assert (t.status, t.postponed_count) == (ThoughtStatus.DROPPED, 1)
+    client.clear()
+    with time_machine.travel(local(19, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+    assert client.texts() == []  # nothing is parked any more
+
+
+async def test_third_let_it_lie_before_a_walk_offers_the_session(
+    make_client: Any, db: Factory
+) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Отношения с мамой")
+    async with db() as s, s.begin():
+        thought = await s.scalar(select(ParkedThought))
+        assert thought is not None
+        thought.postponed_count = 2
+    await _take_on_walk(client, db, user, 16)
+    with time_machine.travel(local(17, 18, 45), tick=False):
+        await _service(client, db).fire(user.id, PromptKind.PRE_WALK)
+        await client.click_button("Пусть полежит")
+    assert ru.THOUGHT_SUGGEST_SESSION.format(text="Отношения с мамой") in client.texts()
+
+
+async def test_unanswered_walk_thought_is_asked_in_a_later_short_evening(
+    make_client: Any, db: Factory
+) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Отчёт для клиента")
+    await _take_on_walk(client, db, user, 16)
+    with time_machine.travel(local(17, 22, 30), tick=False):  # the next day, late
+        await client.send("/evening")
+        await client.click_button(ru.BTN_SHORT)
+        await client.click_button(ru.BTN_SKIP)  # battery
+        assert client.last_text() == f"{ru.Q_WALK_THOUGHT}\n«Отчёт для клиента»"
+        await client.click_button("Неактуально")
+        assert client.last_text() == ru.Q_PARK
+        await client.click_button(ru.BTN_NOTHING)
+        assert client.last_text() == ru.OUTRO_EVENING_SHORT
+    [t] = await _thoughts(db)
+    assert t.status == ThoughtStatus.DROPPED
+
+
+async def test_later_opens_a_thought_by_its_number(make_client: Any, db: Factory) -> None:
+    client = make_client()
+    await _setup(client, db)
+    with time_machine.travel(local(16, 15), tick=False):
+        await client.send("/later Первая\nВторая\nТретья")
+        await client.send("/later")
+        assert ru.LATER_PICK_HINT in client.last_text()
+        await client.click_button("2")
+        assert client.last_text().startswith("«Вторая»")
+        await client.click_button("Неактуально")
+        assert client.last_text() == _resolved("Вторая", "drop")  # no next card
+        _bring_to_front(client, "Отложено")  # the list is still there
+        await client.click_button("3")
+        assert client.last_text().startswith("«Третья»")
+        await client.click_button("Пусть полежит")
+        assert client.last_text() == _resolved("Третья", "later")
+        _bring_to_front(client, "Отложено")
+        await client.click_button("2")  # closed a moment ago
+        assert client.last_text() == ru.STALE_QUESTION
+    statuses = {t.text: (t.status, t.postponed_count) for t in await _thoughts(db)}
+    assert statuses == {
+        "Первая": (ThoughtStatus.OPEN, 0),  # passed over without being "postponed"
+        "Вторая": (ThoughtStatus.DROPPED, 0),
+        "Третья": (ThoughtStatus.OPEN, 1),
+    }
+
+
+async def test_buttons_of_a_closed_thought_are_removed(make_client: Any, db: Factory) -> None:
+    client = make_client()
+    user = await _setup(client, db)
+    with time_machine.travel(local(16, 12), tick=False):
+        await client.send("/later Отчёт для клиента")
+    await _take_on_walk(client, db, user, 16)
+    with time_machine.travel(local(16, 20, 45), tick=False):
+        await _evening_to_closing(client)
+        await client.click_button("Обдумано")  # answered in the evening check-in
+        _bring_to_front(client, "Мысль на прогулку")  # …then the old walk message
+        await client.click_button("Неактуально")
+        assert client.last_text() == ru.STALE_QUESTION
+        last = client.session.requests[-1]
+        assert type(last).__name__ == "EditMessageReplyMarkup" and last.reply_markup is None
+    [t] = await _thoughts(db)
+    assert t.status == ThoughtStatus.DONE
 
 
 # --- late evening ------------------------------------------------------------------

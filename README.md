@@ -20,10 +20,12 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/morning`, `/evening` | Short check-ins on buttons. Every question can be skipped; a check-in can be finished early or resumed later |
 | `/now` | Note how you feel right now, outside the schedule |
 | any text | Saved as a diary note, with "📌 На сессию" and "🅿️ На потом" buttons |
-| `/later` | Park a thought for later; without text, list parked thoughts and review them one at a time |
+| `/later` | Park a thought for later; without text, list parked thoughts — open any of them by its number, or review them one at a time |
 | `/discuss` | Add an item to discuss at your next session |
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
+| `/watch` | Optional: bring in sleep and steps from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
+| `/cycle` | Optional, off by default: mark the first day of a period; the reports then show the cycle day next to each day ([Cycle days](#cycle-days-optional)) |
 | `/settings` | Times, timezone, session, quiet hours, reminders, the battery, bedtime, evening walk, optional question sets |
 | `/privacy`, `/export_all`, `/delete_me` | What is stored; full JSON export; delete everything |
 
@@ -63,12 +65,17 @@ behaviour is off.
 
 | When | What happens |
 |---|---|
-| Before the evening walk | Only if something is parked: "можно взять с собой одну мысль, а можно просто погулять". One thought, only if you ask for it, and nothing to decide during the walk. Never in the morning |
-| Evening check-in | Ends by closing the day: what to do with the walk thought (обдумано · пусть полежит · на сессию · неактуально), "что-то ещё отложить на завтра?", "День закрыт 🌙" |
-| From an hour before bedtime until morning | No reminders or offers. Any message is parked with a one-line reply. `/evening` offers a short version (battery + what to park); after midnight it only offers to park |
+| Before the evening walk | Only if something is parked: "можно взять с собой одну мысль, а можно просто погулять". One thought, only if you ask for it, and nothing to decide during the walk: the buttons under the thought (обдумано · пусть полежит · на сессию · неактуально) wait until you are back. Never in the morning |
+| Evening check-in | Ends by closing the day: what to do with the walk thought, if that is still unanswered, "что-то ещё отложить на завтра?", "День закрыт 🌙" |
+| From an hour before bedtime until morning | No reminders or offers. Any message is parked with a one-line reply. `/evening` offers a short version (battery, the walk thought if it is still unanswered, what to park); after midnight it only offers to park |
 
 - `/later` parks a thought (several, one per line). Without text it lists
-  parked thoughts and lets you review them one at a time.
+  parked thoughts: a number button opens that thought so you can close it,
+  leave it or move it to the session list, and "Разобрать по одной" goes
+  through all of them in order.
+- A thought taken on a walk waits for an answer until you give one. If there
+  was no evening check-in, the question isn't lost: the bot asks it before the
+  next walk's offer instead of handing the same thought out again.
 - If a thought is postponed a third time, the bot offers once to move it to the
   list for your session. "Пусть полежит" is always a fine answer.
 - If the evening check-in is less than an hour before bedtime, `/settings`
@@ -98,6 +105,100 @@ instead of blaming yourself.
 The charge is always your own estimate. The bot never computes a charge or
 assigns a "cost" to activities.
 
+### Watch data (optional)
+
+If you wear a watch whose app writes to Android's **Health Connect** (tested
+with a Xiaomi watch and Mi Fitness), the bot can show two things from it next
+to your answers: **when you slept** and **how many steps** you took. It asks
+nothing extra, and the data is there on days when you skipped a check-in.
+
+```
+### Чт, 12 ноября 2026
+
+**Часы**
+- Сон: 03:23–08:03, сна 4 ч 40 мин
+- Сон без стадий: 09:04–09:57
+- Шаги: 11 815
+
+**Утро**
+- после сна: средне · физическая энергия: 5/10 · …
+```
+
+- Shown as the device recorded it, under its own heading: no rating, no
+  target, no total across sessions. A watch estimates sleep, so the reports say so.
+- "Сон без стадий" is a session the watch wrote without a stage breakdown
+  (Xiaomi does this for short sleep). The time asleep is then left empty.
+- A night belongs to the morning it ends in. "Вечер → следующее утро" shows the
+  night and any return to sleep before noon.
+- Watch data never counts as your own record of a day: a day with only watch
+  data still reads "нет записей".
+- Heart rate, SpO2 and everything else in Health Connect is not read.
+
+How it gets there: Health Connect has no cloud API, but it can export its data
+to Google Drive on a schedule. The bot checks that file every few hours and
+imports it when it has changed. It stays silent about this; `/watch` runs the
+import on request and says how far the data reaches. The data arrives up to a
+day late, which is fine for the reports.
+
+**Setting it up**
+
+1. In your watch's app, turn on syncing with Health Connect.
+2. In Health Connect: *Manage data → Backup and restore → Scheduled export* —
+   Google Drive, **daily**. Put the export in a folder of its own.
+3. Create a Google service account for the bot
+   ([console.cloud.google.com](https://console.cloud.google.com)): a project →
+   *APIs & Services → Library* → enable **Google Drive API** → *IAM & Admin →
+   Service Accounts → Create service account* (no roles needed) → *Keys → Add
+   key → JSON*.
+4. Share the export folder with the service account's e-mail as **Viewer**.
+   That folder is all it can see of your Drive.
+5. On the server, add to `.env` and restart (`docker compose up -d`):
+
+   | Variable | Value |
+   |---|---|
+   | `RECOVERY_WATCH_DRIVE_FILE_ID` | the id of `Health Connect.zip` — the part between `/d/` and `/view` in its Drive link |
+   | `RECOVERY_WATCH_CREDENTIALS_B64` | the JSON key on one line: `base64 -w0 key.json` |
+
+   If you deploy with the CD workflow, you don't have to touch the server:
+   add the `production` environment secrets `WATCH_DRIVE_FILE_ID` and
+   `WATCH_CREDENTIALS_JSON` (the JSON key file's text) instead, and the next
+   deploy writes both lines into `.env` (see [docs/CI_CD.md](docs/CI_CD.md)).
+
+6. Send `/watch` to the bot. It answers with the last day it has sleep and
+   steps for, or says what is wrong (the key, access to the file, the file's format).
+
+The key is a secret: keep it out of the repository and out of chats. The export
+is Health Connect's internal database, not a documented format; if an Android
+update changes it, the bot refuses the file, keeps the data it already has and
+`/watch` says so.
+
+### Cycle days (optional)
+
+The cycle is context worth having next to energy and sleep — for those who
+have one. It is **off by default**: until you turn it on, nothing in the help,
+the settings summary, `/privacy` or the reports mentions it. Turn it on in
+`/settings → 🧩 Дополнительно → Дни цикла`, or send `/cycle` and tap "Включить".
+
+`/cycle` then marks the first day of a period — one tap, once a cycle
+("Началось сегодня" / "Вчера" / "Другая дата", where several earlier dates can
+be typed at once). From then on every day in `/week` and `/session` carries its
+cycle day:
+
+```
+### Сб, 28 ноября 2026 · день цикла 5
+```
+
+- The number is date arithmetic from your own marks, nothing more: no phases,
+  no forecast of the next period, no fertile window.
+- The bot never asks about it and never reminds. If the last mark is more than
+  60 days old, the number is simply left out until there is a new one.
+- A second mark within 10 days of another replaces it — that is how a mis-tap
+  is corrected. "Убрать отметку" removes the latest one.
+- Turning it off hides everything again; the marks are kept in case you turn it
+  back on (`/delete_me` removes them with everything else).
+- Why by hand: Mi Fitness tracks the cycle but doesn't share it with Health
+  Connect, so it can't come with the watch data.
+
 ## What a check-in looks like
 
 Answers are buttons. Every question has **Пропустить** (skip) and **Закончить**
@@ -105,8 +206,14 @@ Answers are buttons. Every question has **Пропустить** (skip) and **З
 unfinished check-in the same day, the bot offers **Продолжить / Начать заново /
 Не сейчас** (continue / start over / not now).
 
+Every list of options also has **Другое — опишу своими словами**. Picking it
+brings one short follow-up («Что именно?»), and the answer appears in the
+reports as «другое: «…»». This covers the day's episodes, what an episode
+gave or took, what happened before sleep, signs of overload, pressure on
+oneself and «трудно по другой причине» when falling asleep.
+
 Questions marked 🧩 belong to optional sets that can be switched off in
-`/settings → 🧩 Дополнительные вопросы`: **Как получилось заснуть** (morning)
+`/settings → 🧩 Дополнительно`: **Как получилось заснуть** (morning)
 and **Вопросы для проверки гипотез** (evening).
 
 **Morning** (`/morning`, about a minute)
@@ -135,11 +242,11 @@ and **Вопросы для проверки гипотез** (evening).
 | ↳ | 🧩 *Social contact and chores:* «… — по своему желанию или по необходимости?» | По желанию · По необходимости |
 | 5 | 🧩 Есть ли что-то, о чём постоянно думаешь, или ситуация, которая продолжает занимать? *(Anything you keep thinking about?)* | Нет · Немного · Да, сильно; if yes, an optional short note with a "📌 На сессию" button |
 | 6 | Остались ли силы на что-нибудь приятное? *(Any energy left for something pleasant?)* | Да, и получилось · Хотелось, но не было сил · Ничего не хотелось · Не знаю |
-| 7 | 🧩 *Every other evening:* Было ли сегодня что-то из этого? *(Any of this today?)* | several of: Казалось, что надо быть продуктивнее · Чувство вины за отдых · Казалось, что недостаточно стараюсь восстановиться · or Ничего из этого |
+| 7 | 🧩 *Every other evening:* Было ли сегодня что-то из этого? *(Any of this today?)* | several of: Казалось, что надо быть продуктивнее · Чувство вины за отдых · Казалось, что недостаточно стараюсь восстановиться · Другое — опишу своими словами (then «Что именно?») · or Ничего из этого |
 | 8 | Хочешь отметить состояние подробнее? *(Add more detail? About a minute)* | Да · Нет |
 | ↳ | *If yes:* physical, emotional, social and cognitive resource, overall wellbeing *(each 0–10)*; interest in things *(0–5, from "ничего не хочется" to "хочется нового")*; signs of overload *(e.g. "Хочется, чтобы никто не трогал", "Раздражительность", "Приятное ощущается как нагрузка")* | |
 | 9 | Есть ли что-то важное, что стоит учесть завтра? *(Anything to keep in mind for tomorrow?)* | free text |
-| 10 | *Only if a thought was taken on the walk:* Мысль с прогулки — что с ней? *(The walk thought: what about it?)* | Обдумано · Пусть полежит · На сессию · Неактуально |
+| 10 | *Only if a thought taken on a walk is still unanswered:* Мысль с прогулки — что с ней? *(The walk thought: what about it?)* | Обдумано · Пусть полежит · На сессию · Неактуально |
 | 11 | Что-то ещё крутится в голове? Можно отложить на завтра *(Anything else on your mind? Park it until tomorrow)* | free text, one thought per line · Ничего |
 
 Day episodes replace the earlier two whole-day lists ("что забирало силы" /
@@ -156,6 +263,11 @@ tell what it gave and what it took. Now each episode says it: for example,
 | 2 | Как ты сейчас в целом? *(How are you overall?)* | 0 (очень плохо) … 10 (хорошо) |
 | 3 | Что сейчас происходит? *(What's going on?)* | several signs of overload, as above |
 | 4 | Если хочется — опиши словами, что происходит. *(Describe it in words, if you like)* | free text |
+
+Diagrams of every flow — which question comes after which, and what each one
+depends on (settings, earlier answers, every other day) — are in
+[`docs/FLOWS.md`](docs/FLOWS.md). They are generated from the code, so they
+always match what the bot asks.
 
 The questions are plain data in
 [`src/recovery/conversation/flows.py`](src/recovery/conversation/flows.py), and
@@ -296,6 +408,9 @@ docker compose up -d
   about them.
 - Whoever controls the machine can read the database. Run it somewhere you trust.
 - `/export_all` gives you everything; `/delete_me` deletes everything.
+- Watch data, if you connect it, is only *read* from a file on your own Google
+  Drive (sleep times and daily steps). Nothing is sent to Google or anyone else.
+  The export file itself is not encrypted, so it is as private as your Drive.
 - Planned features that would send text or voice to an external service (speech
   recognition, AI extraction) will ask for your consent first. Without consent,
   that data isn't sent.

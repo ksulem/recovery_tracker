@@ -406,6 +406,16 @@ questions, reports or reminders after the wind-down boundary, one-line replies.
 - A thought postponed three times gets one gentle offer to move it to the
   session list. "Пусть полежит" is always a fine answer, and unresolved
   thoughts are never counted as failures.
+- **Closing a thought (added after three weeks of use).** The only way to
+  answer "что с ней?" for a walk thought used to be the full evening check-in
+  on the same day; without that check-in the thought stayed open and was
+  offered again the next day. Now a taken thought stays *pending*
+  (`parked_thoughts.taken_on` is set until it is answered) and can be answered
+  in three places: the buttons under the walk message (nothing has to be
+  decided during the walk — they wait), the evening check-in (full or short,
+  on any later day), or a question before the next walk's offer. Still never
+  in the morning. In `/later`, a number button opens one thought directly, so
+  reaching it no longer means tapping "Пусть полежит" on the ones before it.
 - Settings: bedtime and evening walk time (both optional; without them the
   corresponding behaviour is off). If the evening check-in is less than an hour
   before sleep, `/settings` offers to move it.
@@ -497,3 +507,75 @@ days are collected. Hypotheses are shown as questions ("Помогают ли д
 - Late mode: free text is parked automatically with a one-line reply.
 - Open: whether to ask about videos/purchases/catalogues before sleep; the
   final episode list.
+
+---
+
+## Addendum 3: watch data (sleep and steps)
+
+**Why.** After three weeks the evening check-in was being skipped on the heavy
+days, so the reports knew least about the days that mattered most. A watch
+records sleep and steps without asking anything. It also gives the real sleep
+times the review wanted, without adding a morning question.
+
+**Route.** Health Connect is an on-device store: no cloud API, and reading it
+live needs an Android app on the phone. Its built-in scheduled export to Google
+Drive (a ZIP with one SQLite database) needs nothing installed, and the bot
+stays pull-only with no inbound port:
+
+```
+watch → Mi Fitness → Health Connect → daily export → Google Drive
+                                                        ↓ every few hours
+                              bot: modifiedTime changed? → download → read → store
+```
+
+- `recovery/watch/health_connect.py` reads the export. The layout is Health
+  Connect's internal schema (written against version 28), so every table and
+  column is checked and anything unexpected is refused, not half-read.
+- `recovery/watch/drive.py` fetches the file as a service account that was
+  given read access to the export folder only. No Google SDK: a signed JWT, a
+  token, two HTTPS requests.
+- `recovery/watch/sync.py` imports when the file's modification time changed.
+  Each export holds the whole history, so rows from the export's first day on
+  are replaced and older ones kept. Silent; `/watch` runs it on request.
+- Tables `watch_sleep_sessions`, `watch_daily_steps`; `users.watch_file_modified_utc`
+  and `users.watch_imported_at_utc`. Migration `0009`.
+
+**Guardrails.** Only sleep sessions and daily steps are taken, from one app
+(steps from the phone are never added to the watch's). Shown as recorded under
+"Часы": no score, no target, no total across sessions, and never counted as the
+owner's own record of a day. Sessions the watch wrote without stages keep the
+time asleep empty. No hypotheses are computed from watch data yet.
+
+**Known limits.** Data arrives up to a day late. The export format can change
+with an Android update. If the daily delay or the format becomes a problem, the
+alternative is a small companion app using the Health Connect API and an HTTPS
+endpoint on the bot.
+
+---
+
+## Addendum 4: cycle days
+
+The owner's suggestion: the cycle affects how the body feels, so the reports
+should show where in it each day falls. Mi Fitness tracks the cycle but has no
+Health Connect permission for it (only activity, sleep, heart rate and SpO2),
+and the unofficial Xiaomi cloud clients don't return it either. So the bot
+keeps its own marks: `/cycle` records the first day of a period (table
+`cycle_starts`, migration `0010`), and `recovery/cycle.py` counts days from the
+latest mark.
+
+Guardrails: a day number only — no phases and no predictions; never asked
+about and never reminded; the number is dropped after 60 days without a new
+mark rather than left to drift; shown in the day headers of `/week` and
+`/session` and nowhere computed into anything else yet.
+
+**An opt-in.** The code is shared, and not every owner has a cycle to track.
+`users.cycle_enabled` is false by default; while it is off, `/cycle` only
+offers to turn the feature on, and the help text, the settings summary,
+`/privacy` and the reports don't mention it. The switch is in `/settings →
+🧩 Дополнительно` (the former "Дополнительные вопросы" screen). Turning it off
+keeps the marks and hides them.
+
+Considered and left out for now: the watch's stress score and "vitality
+score". Neither reaches Health Connect; the stress score is available only
+through Xiaomi's private cloud API, which would mean keeping a token for the
+whole Xiaomi account on the server.

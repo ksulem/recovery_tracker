@@ -99,6 +99,22 @@ Optional: in the `production` environment, add yourself under **Required
 reviewers** to approve each deploy by hand, and limit **Deployment branches**
 to `main`.
 
+### Settings delivered by the deploy (optional)
+
+A few settings can be kept as `production` environment secrets instead of being
+typed into the server's `.env`. On each deploy `scripts/deploy.sh` writes them
+to `.env` before the bot starts; they travel over the SSH connection's stdin,
+never as command arguments, and are not printed.
+
+| Secret | Becomes in `.env` | Value |
+|---|---|---|
+| `WATCH_DRIVE_FILE_ID` | `RECOVERY_WATCH_DRIVE_FILE_ID` | id of the Health Connect export file on Google Drive (README → *Watch data*) |
+| `WATCH_CREDENTIALS_JSON` | `RECOVERY_WATCH_CREDENTIALS_B64` | the whole text of the service account's JSON key file; the workflow base64-encodes it |
+
+Leave them unset to manage those lines in `.env` by hand; a deploy then doesn't
+touch them. `deploy.sh` accepts only these two names, so the workflow can't be
+used to change anything else in `.env`.
+
 The repository is public, so none of these values go into files: the workflow
 reads them only from secrets.
 

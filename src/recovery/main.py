@@ -7,6 +7,7 @@ watering-system stack it shares a VM with.
 
 import asyncio
 import logging
+from datetime import timedelta
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
@@ -15,6 +16,7 @@ from aiogram.types import BotCommand
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from recovery.bot_factory import build_dispatcher
+from recovery.clock import utcnow
 from recovery.config import get_settings
 from recovery.db.engine import make_engine, make_session_factory, wait_for_db
 from recovery.domain import PromptKind
@@ -23,6 +25,7 @@ from recovery.logging_setup import setup_logging
 from recovery.scheduler.service import CheckinScheduler
 from recovery.telegram.routers.reports import send_session_brief
 from recovery.telegram.routers.thoughts import send_pre_walk
+from recovery.watch.sync import WatchSetup, sync_all
 
 logger = logging.getLogger("recovery")
 
@@ -90,6 +93,13 @@ async def run() -> None:
             PromptKind.PRE_WALK: send_pre_walk,
         },
     )
+    watch_setup = WatchSetup.from_env(
+        settings.watch_drive_file_id,
+        settings.watch_credentials_b64.get_secret_value()
+        if settings.watch_credentials_b64
+        else None,
+        settings.watch_source_package,
+    )
     dp = build_dispatcher(
         owner_id=settings.owner_user_id,
         session_factory=session_factory,
@@ -97,11 +107,24 @@ async def run() -> None:
         settings_changed=scheduler.reschedule,
         user_deleted=scheduler.forget,
         emergency_number=settings.emergency_number,
+        watch_setup=watch_setup,
     )
     try:
         await ensure_polling_is_safe(bot)
         await bot.set_my_commands(BOT_COMMANDS)
         await scheduler.start()
+        if watch_setup is not None:
+            # Silent: looks for a new Health Connect export, never messages the owner.
+            scheduler.scheduler.add_job(
+                sync_all,
+                "interval",
+                hours=settings.watch_check_hours,
+                args=[session_factory, watch_setup],
+                id="watch-sync",
+                next_run_time=utcnow() + timedelta(minutes=1),
+                coalesce=True,
+                max_instances=1,
+            )
         logger.info("starting polling")
         # One owner, so concurrency buys nothing — and processing updates one
         # at a time keeps them in order and rules out races between them

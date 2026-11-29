@@ -96,6 +96,8 @@ def summary(user: User) -> str:
         if user.walk_time is not None
         else ru.SUMMARY_NO_WALK
     )
+    if user.cycle_enabled:  # an opt-in: not mentioned at all while it is off
+        lines.append(ru.SUMMARY_CYCLE_ON)
     return "\n".join(lines)
 
 
@@ -115,7 +117,7 @@ def settings_keyboard(user: User) -> InlineKeyboardMarkup:
             [(ru.BTN_SET_SESSION, item("session")), (ru.BTN_SET_QUIET, item("quiet"))],
             [(ru.BTN_SET_BEDTIME, item("bed")), (ru.BTN_SET_WALK, item("walk"))],
             [(ru.BTN_SET_BATTERY, item("battery"))],
-            *([[(ru.BTN_SET_EXTRA, item("extra"))]] if FEATURE_SETS else []),
+            [(ru.BTN_SET_EXTRA, item("extra"))],
             [
                 (
                     ru.BTN_REMINDERS_ON if user.reminders_enabled else ru.BTN_REMINDERS_OFF,
@@ -205,7 +207,8 @@ async def after_step(
         await state.update_data(setup_mode=None)
         await settings_changed(user)
         await bot.send_message(
-            user.telegram_id, ru.ONBOARDING_DONE.format(summary=summary(user), help=ru.HELP)
+            user.telegram_id,
+            ru.ONBOARDING_DONE.format(summary=summary(user), help=ru.help_text(user.cycle_enabled)),
         )
         return
     if field == "sday" and user.session_weekday is not None:
@@ -243,7 +246,7 @@ async def warn_evening_too_late(bot: Bot, user: User) -> None:
 # --- handlers -----------------------------------------------------------------------
 async def cmd_start(message: Message, bot: Bot, user: User, state: FSMContext) -> None:
     if user.onboarding_completed:
-        await message.answer(ru.HELP)
+        await message.answer(ru.help_text(user.cycle_enabled))
         return
     await state.set_state(None)
     await state.update_data(setup_mode=ONBOARDING)
@@ -251,8 +254,8 @@ async def cmd_start(message: Message, bot: Bot, user: User, state: FSMContext) -
     await ask_timezone(bot, user)
 
 
-async def cmd_help(message: Message) -> None:
-    await message.answer(ru.HELP)
+async def cmd_help(message: Message, user: User) -> None:
+    await message.answer(ru.help_text(user.cycle_enabled))
 
 
 async def cmd_settings(message: Message, bot: Bot, user: User, state: FSMContext) -> None:
@@ -490,10 +493,14 @@ async def on_battery_settings(
         )
 
 
-# --- optional question sets ------------------------------------------------------------
+# --- optional question sets and other optional features ---------------------------------
+CYCLE = "cycle"  # not a question set: its own switch, off unless turned on
+
+
 def extra_questions_text() -> str:
     lines = [ru.EXTRA_QUESTIONS_TITLE, ""]
     lines += [f"<b>{label}</b> — {description}" for label, description in FEATURE_SETS.values()]
+    lines += ["", f"<b>{ru.FEATURE_CYCLE}</b> — {ru.FEATURE_CYCLE_HELP}"]
     return "\n".join(lines)
 
 
@@ -503,6 +510,8 @@ def extra_questions_keyboard(user: User) -> InlineKeyboardMarkup:
         [(f"{'⬜' if name in off else '✅'} {label}", FeatureCb(f=name).pack())]
         for name, (label, _) in FEATURE_SETS.items()
     ]
+    cycle_mark = "✅" if user.cycle_enabled else "⬜"
+    rows.append([(f"{cycle_mark} {ru.FEATURE_CYCLE}", FeatureCb(f=CYCLE).pack())])
     rows.append([(ru.BTN_BACK, FeatureCb(f="back").pack())])
     return build(rows)
 
@@ -514,11 +523,14 @@ async def on_feature_toggle(
     if callback_data.f == "back":
         await show_settings(bot, user)
         return
-    if callback_data.f not in FEATURE_SETS:
+    if callback_data.f == CYCLE:
+        user.cycle_enabled = not user.cycle_enabled  # marks are kept either way
+    elif callback_data.f in FEATURE_SETS:
+        off = set(user.disabled_features or ())
+        off ^= {callback_data.f}
+        user.disabled_features = sorted(off)  # reassign so the ARRAY change is saved
+    else:
         return
-    off = set(user.disabled_features or ())
-    off ^= {callback_data.f}
-    user.disabled_features = sorted(off)  # reassign so the ARRAY change is saved
     if cb.message is not None:
         await cb.message.edit_reply_markup(  # type: ignore[union-attr]
             reply_markup=extra_questions_keyboard(user)
