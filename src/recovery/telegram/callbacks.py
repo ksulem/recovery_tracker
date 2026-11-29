@@ -68,8 +68,11 @@ class FeatureCb(CallbackData, prefix="ft"):
 
 
 class CycleCb(CallbackData, prefix="cy"):
-    op: str  # today | yesterday | other | undo | on (turn the feature on)
-    d: str = ""  # for "undo": the marked day, ISO
+    # today | yesterday | other | undo — the first day; on — turn the feature on
+    # end | endother | notyet    — the last day ("end" and "notyet" carry the day
+    #                              the button was about, so a late tap means that day)
+    op: str
+    d: str = ""  # for "undo", "end", "notyet": a day, ISO
 
 
 class PinCb(CallbackData, prefix="pin"):

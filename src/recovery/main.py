@@ -23,6 +23,7 @@ from recovery.domain import PromptKind
 from recovery.health import start_health_server
 from recovery.logging_setup import setup_logging
 from recovery.scheduler.service import CheckinScheduler
+from recovery.telegram.routers.cycle import send_cycle_end
 from recovery.telegram.routers.reports import send_session_brief
 from recovery.telegram.routers.thoughts import send_pre_walk
 from recovery.watch.sync import WatchSetup, sync_all
@@ -91,6 +92,7 @@ async def run() -> None:
         extra_senders={
             PromptKind.SESSION_BRIEF: send_session_brief,
             PromptKind.PRE_WALK: send_pre_walk,
+            PromptKind.CYCLE_END: send_cycle_end,
         },
     )
     watch_setup = WatchSetup.from_env(

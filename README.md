@@ -180,18 +180,26 @@ the settings summary, `/privacy` or the reports mentions it. Turn it on in
 `/settings → 🧩 Дополнительно → Дни цикла`, or send `/cycle` and tap "Включить".
 
 `/cycle` then marks the first day of a period — one tap, once a cycle
-("Началось сегодня" / "Вчера" / "Другая дата", where several earlier dates can
-be typed at once). From then on every day in `/week` and `/session` carries its
-cycle day:
+("Началось сегодня" / "Вчера" / "Другая дата"). From then on every day in
+`/week` and `/session` carries its cycle day, and the days of the period itself
+are marked:
 
 ```
-### Сб, 28 ноября 2026 · день цикла 5
+### Сб, 28 ноября 2026 · день цикла 5, месячные
 ```
 
 - The number is date arithmetic from your own marks, nothing more: no phases,
   no forecast of the next period, no fertile window.
-- The bot never asks about it and never reminds. If the last mark is more than
-  60 days old, the number is simply left out until there is a new one.
+- A period has an end. Until you mark it, the period is taken to last 5 days.
+  From day 5 the bot asks once a day, a quarter of an hour before the evening
+  check-in: "Они закончились?" — "Да, сегодня" / "Да, вчера" / "Ещё нет". "Ещё
+  нет" keeps that day a period day and the question comes back the next day; it
+  stops after day 10. The end can also be set or changed in `/cycle`
+  ("Закончились сегодня" / "вчера" / "Другой день конца").
+- "Другая дата" takes several earlier periods at once, with or without the last
+  day: `28.10-01.11, 24.11`.
+- The bot never reminds about the *start* of a period. If the last mark is more
+  than 60 days old, the number is simply left out until there is a new one.
 - A second mark within 10 days of another replaces it — that is how a mis-tap
   is corrected. "Убрать отметку" removes the latest one.
 - Turning it off hides everything again; the marks are kept in case you turn it

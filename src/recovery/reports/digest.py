@@ -100,6 +100,7 @@ class Day:
     steps: int | None = None
     # Counted from the owner's marks of a period's first day; None without them.
     cycle_day: int | None = None
+    period: bool = False  # a day of the period itself
 
     @property
     def has_records(self) -> bool:
@@ -121,7 +122,8 @@ class Digest:
     start: date
     end: date
     days: list[Day]
-    cycle_starts: list[date] = field(default_factory=list)  # the marks the days go by
+    # The periods the days' cycle numbers are counted from.
+    cycle_periods: list[cycle.Period] = field(default_factory=list)
 
     @property
     def total_days(self) -> int:
@@ -230,23 +232,27 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
         days[row.local_date].steps = row.steps
 
     # Cycle days are an opt-in: while off, nothing is shown even if marks exist.
-    marks = (
-        await cycle.starts(
+    periods = (
+        await cycle.periods(
             session, user, since=start - timedelta(days=cycle.MAX_CYCLE_DAY), until=end
         )
         if user.cycle_enabled
         else []
     )
+    starts = [p.start for p in periods]
     for day in days.values():
-        day.cycle_day = cycle.cycle_day(marks, day.date)
-    # Only the marks some day of the period is actually counted from.
+        day.cycle_day = cycle.cycle_day(starts, day.date)
+        day.period = day.cycle_day is not None and cycle.period_on(periods, day.date) is not None
+    # Only the periods some day of the report is actually counted from.
     used = {
         day.date - timedelta(days=day.cycle_day - 1)
         for day in days.values()
         if day.cycle_day is not None
     }
 
-    return Digest(start, end, [days[d] for d in sorted(days)], sorted(used))
+    return Digest(
+        start, end, [days[d] for d in sorted(days)], [p for p in periods if p.start in used]
+    )
 
 
 # --- rendering ---------------------------------------------------------------------
@@ -447,6 +453,8 @@ def render_day(day: Day) -> str:
     header = f"### {fmt_date(day.date)}"
     if day.cycle_day is not None:
         header += ru.CYCLE_DAY_SUFFIX.format(day=day.cycle_day)
+        if day.period:
+            header += ru.CYCLE_PERIOD_SUFFIX
     out = [header]
     if not day.has_records:
         out.append("_нет записей_")
@@ -609,11 +617,20 @@ def watch_line(digest: Digest) -> str | None:
     return ru.WATCH_COVERAGE.format(nights=nights, days=days, total=digest.total_days)
 
 
+def fmt_cycle_period(period: cycle.Period) -> str:
+    """'24–28 ноября 2026'; an unmarked end is said to be unmarked."""
+    if period.end is not None:
+        return fmt_period(period.start, period.end)
+    return ru.CYCLE_PERIOD_OPEN.format(
+        start=fmt_date(period.start, with_weekday=False), days=period.days
+    )
+
+
 def cycle_line(digest: Digest) -> str | None:
-    if not digest.cycle_starts:
+    if not digest.cycle_periods:
         return None
-    dates = ", ".join(fmt_date(d, with_weekday=False) for d in digest.cycle_starts)
-    return ru.CYCLE_COVERAGE.format(dates=dates)
+    periods = "; ".join(fmt_cycle_period(p) for p in digest.cycle_periods)
+    return ru.CYCLE_COVERAGE.format(periods=periods)
 
 
 # --- documents ---------------------------------------------------------------------

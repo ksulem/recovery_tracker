@@ -568,6 +568,18 @@ about and never reminded; the number is dropped after 60 days without a new
 mark rather than left to drift; shown in the day headers of `/week` and
 `/session` and nowhere computed into anything else yet.
 
+**The end of a period (added at the owner's request).** A row of
+`cycle_starts` is one period: `start_date`, and `end_date` once it is marked
+(migration `0011`). Unmarked, a period is taken to last 5 days. From day 5 a
+daily prompt (`PromptKind.CYCLE_END`, 15 minutes before the evening check-in,
+never in late mode) asks whether it has ended; "Ещё нет" is stored in
+`open_through`, so that day stays a period day and the question returns the
+next day, through day 10. The end can be set or changed in `/cycle` at any
+time, and past periods can be entered as ranges. This is the one question the
+feature asks on its own; the start of a period is still never asked about.
+Reports mark period days in the day header ("день цикла 3, месячные") and list
+the periods the numbers are counted from.
+
 **An opt-in.** The code is shared, and not every owner has a cycle to track.
 `users.cycle_enabled` is false by default; while it is off, `/cycle` only
 offers to turn the feature on, and the help text, the settings summary,

@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 # parked before the walk); None or True count as sent.
 Sender = Callable[[Bot, AsyncSession, User], Awaitable[bool | None]]
 # Kinds that are only scheduled when a sender for them is plugged in.
-NEEDS_SENDER = {PromptKind.SESSION_BRIEF, PromptKind.PRE_WALK}
+NEEDS_SENDER = {PromptKind.SESSION_BRIEF, PromptKind.PRE_WALK, PromptKind.CYCLE_END}
+# "Has the period ended?" comes a little before the evening check-in.
+CYCLE_END_BEFORE_EVENING_MIN = 15
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 CHECKIN_OF = {
@@ -68,6 +70,12 @@ def add_minutes(at: time, minutes: int) -> time | None:
     total = at.hour * 60 + at.minute + minutes
     if total >= 24 * 60:
         return None
+    return time(total // 60, total % 60)
+
+
+def minus_minutes(at: time, minutes: int) -> time:
+    """Same-day time ``minutes`` earlier; never before midnight."""
+    total = max(0, at.hour * 60 + at.minute - minutes)
     return time(total // 60, total % 60)
 
 
@@ -103,6 +111,9 @@ def planned_jobs(
         jobs[PromptKind.PRE_WALK] = CronTrigger(
             hour=user.walk_time.hour, minute=user.walk_time.minute, timezone=tz
         )
+    if user.cycle_enabled:  # an opt-in: no job at all while it is off
+        at = minus_minutes(user.evening_time, CYCLE_END_BEFORE_EVENING_MIN)
+        jobs[PromptKind.CYCLE_END] = CronTrigger(hour=at.hour, minute=at.minute, timezone=tz)
     return jobs
 
 

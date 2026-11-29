@@ -585,14 +585,20 @@ class WatchDailySteps(Base):
 
 
 class CycleStart(Base):
-    """The first day of a period, marked by the owner (see ``recovery.cycle``)."""
+    """One period, marked by the owner (see ``recovery.cycle``): its first day
+    and, once she marks it, its last. Without ``end_date`` the period is taken
+    to last the default number of days; ``open_through`` is the last day she
+    answered that it was still going."""
 
     __tablename__ = "cycle_starts"
+    __table_args__ = (CheckConstraint("end_date >= start_date", name="end_not_before_start"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     start_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    open_through: Mapped[date | None] = mapped_column(Date)
     created_at_utc: Mapped[datetime] = utc_column(default=True)
 
 

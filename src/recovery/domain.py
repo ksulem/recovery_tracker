@@ -130,6 +130,7 @@ class PromptKind(StrEnum):
     SESSION_BRIEF = "session_brief"
     WEEKLY_REPORT = "weekly_report"
     PRE_WALK = "pre_walk"  # offer to take one parked thought on the evening walk
+    CYCLE_END = "cycle_end"  # "has the period ended?" from its default last day on
 
 
 class PromptStatus(StrEnum):
