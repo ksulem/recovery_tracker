@@ -538,7 +538,7 @@ watch → Mi Fitness → Health Connect → daily export → Google Drive
   Each export holds the whole history, so rows from the export's first day on
   are replaced and older ones kept. Silent; `/watch` runs it on request.
 - Tables `watch_sleep_sessions`, `watch_daily_steps`; `users.watch_file_modified_utc`
-  and `users.watch_imported_at_utc`. Migration `0007`.
+  and `users.watch_imported_at_utc`. Migration `0009`.
 
 **Guardrails.** Only sleep sessions and daily steps are taken, from one app
 (steps from the phone are never added to the watch's). Shown as recorded under
@@ -560,7 +560,7 @@ should show where in it each day falls. Mi Fitness tracks the cycle but has no
 Health Connect permission for it (only activity, sleep, heart rate and SpO2),
 and the unofficial Xiaomi cloud clients don't return it either. So the bot
 keeps its own marks: `/cycle` records the first day of a period (table
-`cycle_starts`, migration `0008`), and `recovery/cycle.py` counts days from the
+`cycle_starts`, migration `0010`), and `recovery/cycle.py` counts days from the
 latest mark.
 
 Guardrails: a day number only — no phases and no predictions; never asked
