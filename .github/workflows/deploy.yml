@@ -124,6 +124,25 @@ jobs:
             echo "::error::DEPLOY_HOST, DEPLOY_USER and DEPLOY_PATH secrets are required (see docs/CI_CD.md)"
             exit 1
           fi
+          # A pasted id often arrives with a stray space, in quotes or as the
+          # file's whole link: keep just the id, and say so if it isn't one.
+          if [ -n "$WATCH_DRIVE_FILE_ID" ]; then
+            WATCH_DRIVE_FILE_ID=$(printf '%s' "$WATCH_DRIVE_FILE_ID" | tr -d '[:space:]' \
+              | sed -E 's#^.*/d/([A-Za-z0-9_-]+).*$#\1#; s#^.*[?&]id=([A-Za-z0-9_-]+).*$#\1#; s#^[^A-Za-z0-9_-]+##; s#[^A-Za-z0-9_-]+$##')
+            case "$WATCH_DRIVE_FILE_ID" in
+              "" | *[!A-Za-z0-9_-]*)
+                echo "::warning::WATCH_DRIVE_FILE_ID is not a Drive file id (expected the part between /d/ and /view in the file's link). Watch settings were not sent."
+                WATCH_DRIVE_FILE_ID=""
+                ;;
+              *) echo "::add-mask::$WATCH_DRIVE_FILE_ID" ;;
+            esac
+          fi
+          if [ -n "$WATCH_DRIVE_FILE_ID" ] && [ -z "$WATCH_CREDENTIALS_JSON" ]; then
+            echo "::warning::WATCH_DRIVE_FILE_ID is set but WATCH_CREDENTIALS_JSON is empty: watch data stays off until the key is added as a production environment secret."
+          fi
+          if [ -z "$WATCH_DRIVE_FILE_ID" ] && [ -n "$WATCH_CREDENTIALS_JSON" ]; then
+            echo "::warning::WATCH_CREDENTIALS_JSON is set but there is no usable WATCH_DRIVE_FILE_ID: watch data stays off."
+          fi
           # The key is stored as the JSON file's text; the bot takes it
           # base64-encoded on one line. Mask the encoded form too.
           WATCH_B64=""

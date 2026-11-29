@@ -108,8 +108,13 @@ never as command arguments, and are not printed.
 
 | Secret | Becomes in `.env` | Value |
 |---|---|---|
-| `WATCH_DRIVE_FILE_ID` | `RECOVERY_WATCH_DRIVE_FILE_ID` | id of the Health Connect export file on Google Drive (README → *Watch data*) |
+| `WATCH_DRIVE_FILE_ID` | `RECOVERY_WATCH_DRIVE_FILE_ID` | id of the Health Connect export file on Google Drive (README → *Watch data*). The file's whole link works too, and stray spaces or quotes are dropped; a value that still isn't an id is reported as a warning on the run and not sent |
 | `WATCH_CREDENTIALS_JSON` | `RECOVERY_WATCH_CREDENTIALS_B64` | the whole text of the service account's JSON key file; the workflow base64-encodes it |
+
+They must be **environment secrets** of `production` (not repository
+variables). If only one of the two is set, the run shows a warning and watch
+data stays off. Changing a secret takes effect on the next deploy: Actions →
+CD → Run workflow.
 
 Leave them unset to manage those lines in `.env` by hand; a deploy then doesn't
 touch them. `deploy.sh` accepts only these two names, so the workflow can't be
