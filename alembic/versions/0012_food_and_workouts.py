@@ -77,6 +77,11 @@ def upgrade() -> None:
     )
     op.add_column("watch_daily_steps", sa.Column("active_kcal", sa.Integer(), nullable=True))
     op.alter_column("watch_daily_steps", "steps", existing_type=sa.INTEGER(), nullable=True)
+    # The export on Drive hasn't changed, but there is now more to take from it:
+    # forget which file was imported, so the next check reads it again and
+    # brings the workouts and active kilocalories of the whole history. The
+    # import replaces what the export covers, so reading it twice is safe.
+    op.execute("UPDATE users SET watch_file_modified_utc = NULL")
 
 
 def downgrade() -> None:
