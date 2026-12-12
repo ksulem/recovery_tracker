@@ -95,6 +95,9 @@ class Day:
     notes: list[Message] = field(default_factory=list)
     episodes: dict[uuid.UUID, list[DayEpisode]] = field(default_factory=lambda: defaultdict(list))
     marks: dict[tuple[uuid.UUID, str], list[str]] = field(default_factory=lambda: defaultdict(list))
+    # Check-ins opened and finished without a single answer: not records of the
+    # day, kept only because the evening one still says when the day was closed.
+    blank: list[Checkin] = field(default_factory=list)
     # From the watch: sleep sessions that ended on this day, steps counted on it.
     sleep: list[WatchSleepSession] = field(default_factory=list)
     steps: int | None = None
@@ -137,6 +140,12 @@ class Digest:
         return sum(len(d.of_type(kind)) for d in self.days)
 
 
+def is_empty(c: Checkin) -> bool:
+    """No question answered (skips and the "подробнее?" gate don't count) and no note."""
+    answered = any(status == "answered" for status in (c.question_status or {}).values())
+    return not answered and not c.notes
+
+
 async def collect(session: AsyncSession, user: User, start: date, end: date) -> Digest:
     days = {start + timedelta(n): Day(start + timedelta(n)) for n in range((end - start).days + 1)}
 
@@ -151,6 +160,12 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
             .order_by(Checkin.created_at_utc)
         )
     ).all()
+    # A check-in that was opened and left without a single answer says nothing:
+    # it is not a record of the day and is not counted as a check-in.
+    for c in checkins:
+        if is_empty(c):
+            days[c.local_date].blank.append(c)
+    checkins = [c for c in checkins if not is_empty(c)]
     by_id = {c.id: c for c in checkins}
     for c in checkins:
         days[c.local_date].checkins.append(c)
@@ -527,8 +542,10 @@ def day_review_line(digest: Digest) -> str | None:
     evenings = [
         c
         for d in digest.days
-        for c in d.of_type(CheckinType.EVENING)
-        if c.bedtime is not None
+        # An evening closed without answers still closed the day at that time.
+        for c in [*d.of_type(CheckinType.EVENING), *d.blank]
+        if c.checkin_type == CheckinType.EVENING
+        and c.bedtime is not None
         and c.completed_at_utc is not None
         and c.status == CheckinStatus.COMPLETED
     ]

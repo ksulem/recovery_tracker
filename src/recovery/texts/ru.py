@@ -549,7 +549,6 @@ FEATURE_SLEEP_HELP = "утром: засыпание и что было пере
 # --- evening → morning report and hypotheses -------------------------------------
 NOT_ENOUGH_DATA = "(данных недостаточно)"
 EVENING_MORNING_TITLE = "## Вечер → следующее утро"
-LOWER_BY_MORNING = "Утром заряд был ниже, чем накануне вечером: {count} из {total} пар."
 EPISODES_SECTION_TITLE = "## Эпизоды за период"
 HYPOTHESES_SECTION_TITLE = "## Гипотезы: что видно в записях"
 HYPOTHESES_DISCLAIMER = (

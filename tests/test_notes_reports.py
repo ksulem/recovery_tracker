@@ -148,7 +148,8 @@ async def test_week_export_reflects_exactly_the_records(make_client: Any, db: Fa
     filename, text = _document_text(client)
     assert filename == "week-2026-11-09.md"
     assert "# Неделя: 3–9 ноября 2026" in text
-    assert "Записи есть за 3 из 7 дн." in text
+    # 6 Nov: a check-in finished without a single answer is not a record of the day.
+    assert "Записи есть за 2 из 7 дн. Утренних опросов: 1, вечерних: 1" in text
     assert "после сна: хорошо · заряд: 40% · физическая энергия: 7/10" in text
     assert "- Заряд: 20%" in text
     assert "## Батарейка\n\n- Вт, 3 ноября 2026: утро 40%\n- Чт, 5 ноября 2026: вечер 20%" in text
@@ -162,9 +163,10 @@ async def test_week_export_reflects_exactly_the_records(make_client: Any, db: Fa
     assert "средн" not in text.lower()
     assert "«Шумно в офисе»" in text
     assert "после сна: средне" not in text  # abandoned check-in is not reported
-    assert "**Утро**\n- ответов нет" in text
+    assert "ответов нет" not in text
+    assert "### Пт, 6 ноября 2026\n_нет записей_" in text
     assert "\n\n**Записи**\n- 19:00 «Шумно в офисе»" in text
-    assert text.count("_нет записей_") == 4  # 4, 7, 8, 9 Nov
+    assert text.count("_нет записей_") == 5  # 4, 6, 7, 8, 9 Nov
 
 
 # --- session brief --------------------------------------------------------------------
