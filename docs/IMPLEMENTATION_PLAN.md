@@ -593,3 +593,43 @@ Considered and left out for now: the watch's stress score and "vitality
 score". Neither reaches Health Connect; the stress score is available only
 through Xiaomi's private cloud API, which would mean keeping a token for the
 whole Xiaomi account on the server.
+
+## Addendum 5: food diary, workouts, and corrections to the reports
+
+**Counting fixes** (from reading two real briefs). A check-in finished without
+a single answer is not a record and not counted (its time still counts for
+"finished an hour before sleep"). An unrated episode is either *без оценки*
+(asked and skipped) or *не спрашивалось* (only the first episodes of an evening
+are asked about). "Данных недостаточно" is decided by what was observed —
+mornings with a charge, rated episodes — not by the number of evenings. The
+"charge lower by morning: N of M" tally is removed: the night nearly always
+recharges, so it said nothing; the last hypothesis shows the evening's own
+answer next to both charges.
+
+**Session marks** (`recovery/therapy.py`). The button under a brief carries the
+brief's day and marks that day; a mark can be moved to another date or removed
+(removing reopens the items closed in that session). Before this, the button
+always recorded today, so a press under an old brief shifted every later brief.
+
+**Workouts and active kilocalories** come from the Health Connect export the
+bot already imports: `exercise_session_record_table` and
+`active_calories_burned_record_table`, the watch's app only (migration `0012`:
+`watch_workouts`, `watch_daily_steps.active_kcal`). Both tables are optional in
+the reader. The exercise type code is stored but not shown: the mapping of
+codes to names isn't relied on.
+
+**Food diary** (`recovery/foodlog`). The owner keeps a food diary elsewhere; it
+writes `days_YYYY-MM-DD.csv` to a Drive folder every morning, each a full
+snapshot. The bot lists the folder, reads the newest file if it hasn't yet
+(`users.food_snapshot`), and stores daily totals in `food_days`: kilocalories,
+protein, fat, carbohydrates, kilocalories by meal and the owner's description
+of the training. The snapshot is the source of truth from its first day on.
+Not read: the per-product journal, the day notes, and steps / distance / active
+kilocalories (the same Health Connect data the bot has directly).
+
+Guardrails: facts only — no targets, no deficit, no rating; kilocalories
+rounded to tens because part of the diary is estimated; an empty cell is NULL;
+a file that doesn't match the described format is refused whole. The session
+brief shows the training but not the food: it is read by someone else, so that
+is the cautious default. Off unless the folder id and the key are configured.
+

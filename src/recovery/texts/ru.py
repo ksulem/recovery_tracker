@@ -80,6 +80,7 @@ _HELP_HEAD = (
     "/session — сводка к сессии с психологом\n"
     "/week — записи за неделю (файл)\n"
     "/watch — данные часов: обновить и посмотреть, по какой день они есть\n"
+    "/food — дневник питания: обновить и посмотреть, по какой день он есть\n"
 )
 # Only shown when the owner has turned cycle days on in the settings.
 HELP_CYCLE = "/cycle — отметить первый день цикла (дни в сводке считаются сами)\n"
@@ -292,8 +293,12 @@ _PRIVACY_STORED = (
     "<b>Какие данные хранятся</b>\n"
     "Ответы на опросы, заметки, список для сессии и отметки о сессиях — в отдельной "
     "базе данных этого бота на твоём сервере. Сообщения других людей бот не принимает.\n"
-    "Если подключены часы — ещё время сна и шаги за день из экспорта Health Connect. "
+    "Если подключены часы — ещё время сна, шаги и активные килокалории за день и "
+    "записанные часами тренировки из экспорта Health Connect. "
     "Бот только читает файл экспорта с твоего Google Drive; пульс и остальное он не берёт.\n"
+    "Если подключён дневник питания — ещё итоги по дням из него: килокалории, белки, жиры, "
+    "углеводы и тренировка. Бот только читает файлы из папки на твоём Google Drive; "
+    "список продуктов он не берёт.\n"
 )
 # Only shown when the owner has turned cycle days on in the settings.
 PRIVACY_CYCLE = "Отметки цикла включены: хранятся даты начала и конца месячных.\n"
@@ -580,6 +585,53 @@ H_CHOICE = "**Полезнее ли то, что выбрано по желан�
 H_PRESSURE = "**Мешает ли давление на себя отдыхать?**"
 H_EVENING_GAIN = "**Сохраняется ли вечернее улучшение к утру?**"
 
+H_WORKOUT = "**Как проходит утро после дня с тренировкой?**"
+H_WORKOUT_DAY = "день с тренировкой"
+H_NO_WORKOUT_DAY = "день без записи о тренировке"
+
+# --- food diary (daily snapshots on Google Drive) ---------------------------------
+FOOD_TITLE = "**Дневник питания**"
+FOOD_WORKOUT = "Тренировка: {text}"
+# Part of the diary is estimated, so kilocalories are shown rounded to tens.
+FOOD_KCAL = "Питание: ~{kcal} ккал"
+FOOD_PROTEIN = "белки {grams} г"
+FOOD_FAT = "жиры {grams} г"
+FOOD_CARBS = "углеводы {grams} г"
+FOOD_MEALS = "По приёмам пищи, ккал: {meals}"
+FOOD_MEAL_LABELS = {
+    "breakfast": "завтрак",
+    "lunch": "обед",
+    "snacks": "перекусы",
+    "dinner": "ужин",
+    "drinks": "напитки",
+}
+FOOD_COVERAGE = (
+    "Дневник питания: {days} из {total} дн. _Часть значений — оценки, килокалории округлены._"
+)
+WORKOUT_COVERAGE = "Дней с тренировкой: {days} из {total} (по дневнику питания и часам)."
+PAIR_WORKOUT = "тренировка: {text}"
+PAIR_WORKOUT_BY_WATCH = "по часам {spans}"
+FOOD_NOT_CONFIGURED = (
+    "Дневник питания не подключён. Как подключить папку с его файлами — в README, "
+    "раздел «Food diary»."
+)
+FOOD_UPDATED = "Дневник питания обновлён из файла {name}: дней — {days}, по {until}."
+FOOD_UNCHANGED = "Новых данных нет: последний файл — {name}. Дней — {days}, по {until}."
+FOOD_EMPTY = "Файл {name} прочитан, но дней в нём нет."
+FOOD_ERRORS = {
+    "credentials": "Не получилось войти в Google: ключ сервисного аккаунта не подходит.",
+    "access": (
+        "Нет доступа к папке дневника питания. Проверь, что папка открыта сервисному "
+        "аккаунту (доступ «Читатель») и что указан её идентификатор."
+    ),
+    "unavailable": "Google Drive сейчас не отвечает. Попробуй позже.",
+    "format": (
+        "Файл дневника не получилось прочитать: его формат отличается от ожидаемого. "
+        "Прежние данные остались на месте."
+    ),
+    "nofile": "В папке нет файлов вида days_ГГГГ-ММ-ДД.csv.",
+}
+
 # --- "Другое" in every list: the follow-up in the owner's own words ---------------
 OTHER_SHORT = "другое"  # how "Другое — опишу своими словами" reads in reports
 Q_EPISODE_OTHER_NOTE = "Что ещё было заметного? Коротко, своими словами."
@@ -594,6 +646,9 @@ WATCH_TITLE = "**Часы**"
 WATCH_SLEEP = "Сон: {start}–{end}, сна {asleep}"
 WATCH_SLEEP_NO_STAGES = "Сон без стадий: {start}–{end}"
 WATCH_STEPS = "Шаги: {steps}"
+WATCH_ACTIVE_KCAL = "Активные ккал: {kcal}"
+# As the watch recorded it: started late, it covers only part of the class.
+WATCH_WORKOUT = "Тренировка по часам: {start}–{end} ({duration})"
 WATCH_PAIR_SLEEP = "сон по часам: {sessions}"
 WATCH_PAIR_NO_STAGES = "без стадий"
 WATCH_COVERAGE = (

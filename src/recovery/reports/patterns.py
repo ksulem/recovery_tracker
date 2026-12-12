@@ -121,6 +121,8 @@ def _evening_parts(p: Pair) -> list[str]:
         parts.append(
             "давление: " + (", ".join(pressure_label(v) for v in pressure) if pressure else "нет")
         )
+    if p.day.workout:
+        parts.append(ru.PAIR_WORKOUT.format(text=p.day.workout))
     return parts
 
 
@@ -349,6 +351,16 @@ def hypotheses_section(digest: Digest) -> str | None:
             )
     if felt_rows:
         blocks.append("\n".join([ru.H_EVENING_GAIN, *felt_rows]))
+
+    # 6. The morning after a day with training. Only when some training was
+    # recorded at all: without the diary or the watch there is nothing to compare.
+    trained = [p for p in pair_list if p.day.workout]
+    if trained:
+        rest = [p for p in pair_list if not p.day.workout]
+        rows = [_group_line(ru.H_WORKOUT_DAY, trained)]
+        if rest:
+            rows.append(_group_line(ru.H_NO_WORKOUT_DAY, rest))
+        blocks.append("\n".join([ru.H_WORKOUT, *rows]))
 
     if not blocks:
         return None

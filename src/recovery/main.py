@@ -20,6 +20,8 @@ from recovery.clock import utcnow
 from recovery.config import get_settings
 from recovery.db.engine import make_engine, make_session_factory, wait_for_db
 from recovery.domain import PromptKind
+from recovery.foodlog.sync import FoodSetup
+from recovery.foodlog.sync import sync_all as sync_food
 from recovery.health import start_health_server
 from recovery.logging_setup import setup_logging
 from recovery.scheduler.service import CheckinScheduler
@@ -95,13 +97,15 @@ async def run() -> None:
             PromptKind.CYCLE_END: send_cycle_end,
         },
     )
-    watch_setup = WatchSetup.from_env(
-        settings.watch_drive_file_id,
+    google_key = (
         settings.watch_credentials_b64.get_secret_value()
         if settings.watch_credentials_b64
-        else None,
-        settings.watch_source_package,
+        else None
     )
+    watch_setup = WatchSetup.from_env(
+        settings.watch_drive_file_id, google_key, settings.watch_source_package
+    )
+    food_setup = FoodSetup.from_env(settings.food_drive_folder_id, google_key)
     dp = build_dispatcher(
         owner_id=settings.owner_user_id,
         session_factory=session_factory,
@@ -110,6 +114,7 @@ async def run() -> None:
         user_deleted=scheduler.forget,
         emergency_number=settings.emergency_number,
         watch_setup=watch_setup,
+        food_setup=food_setup,
     )
     try:
         await ensure_polling_is_safe(bot)
@@ -124,6 +129,18 @@ async def run() -> None:
                 args=[session_factory, watch_setup],
                 id="watch-sync",
                 next_run_time=utcnow() + timedelta(minutes=1),
+                coalesce=True,
+                max_instances=1,
+            )
+        if food_setup is not None:
+            # Silent as well: looks for a new food-diary snapshot.
+            scheduler.scheduler.add_job(
+                sync_food,
+                "interval",
+                hours=settings.food_check_hours,
+                args=[session_factory, food_setup],
+                id="food-sync",
+                next_run_time=utcnow() + timedelta(minutes=2),
                 coalesce=True,
                 max_instances=1,
             )

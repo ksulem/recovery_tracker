@@ -119,6 +119,9 @@ jobs:
           # the server's .env, so the key never has to be copied there by hand.
           WATCH_DRIVE_FILE_ID: ${{ secrets.WATCH_DRIVE_FILE_ID }}
           WATCH_CREDENTIALS_JSON: ${{ secrets.WATCH_CREDENTIALS_JSON }}
+          # Optional (README → Food diary): the folder with the diary's daily
+          # files, read with the same key.
+          FOOD_DRIVE_FOLDER_ID: ${{ secrets.FOOD_DRIVE_FOLDER_ID }}
         run: |
           if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$DEPLOY_PATH" ]; then
             echo "::error::DEPLOY_HOST, DEPLOY_USER and DEPLOY_PATH secrets are required (see docs/CI_CD.md)"
@@ -140,8 +143,23 @@ jobs:
           if [ -n "$WATCH_DRIVE_FILE_ID" ] && [ -z "$WATCH_CREDENTIALS_JSON" ]; then
             echo "::warning::WATCH_DRIVE_FILE_ID is set but WATCH_CREDENTIALS_JSON is empty: watch data stays off until the key is added as a production environment secret."
           fi
-          if [ -z "$WATCH_DRIVE_FILE_ID" ] && [ -n "$WATCH_CREDENTIALS_JSON" ]; then
+          if [ -z "$WATCH_DRIVE_FILE_ID" ] && [ -n "$WATCH_CREDENTIALS_JSON" ] && [ -z "$FOOD_DRIVE_FOLDER_ID" ]; then
             echo "::warning::WATCH_CREDENTIALS_JSON is set but there is no usable WATCH_DRIVE_FILE_ID: watch data stays off."
+          fi
+          # The folder id, the same way: an id or the folder's whole link.
+          if [ -n "$FOOD_DRIVE_FOLDER_ID" ]; then
+            FOOD_DRIVE_FOLDER_ID=$(printf '%s' "$FOOD_DRIVE_FOLDER_ID" | tr -d '[:space:]' \
+              | sed -E 's#^.*/folders/([A-Za-z0-9_-]+).*$#\1#; s#^.*[?&]id=([A-Za-z0-9_-]+).*$#\1#; s#^[^A-Za-z0-9_-]+##; s#[^A-Za-z0-9_-]+$##')
+            case "$FOOD_DRIVE_FOLDER_ID" in
+              "" | *[!A-Za-z0-9_-]*)
+                echo "::warning::FOOD_DRIVE_FOLDER_ID is not a Drive folder id (expected the part after /folders/ in the folder's link). The food diary setting was not sent."
+                FOOD_DRIVE_FOLDER_ID=""
+                ;;
+              *) echo "::add-mask::$FOOD_DRIVE_FOLDER_ID" ;;
+            esac
+          fi
+          if [ -n "$FOOD_DRIVE_FOLDER_ID" ] && [ -z "$WATCH_CREDENTIALS_JSON" ]; then
+            echo "::warning::FOOD_DRIVE_FOLDER_ID is set but WATCH_CREDENTIALS_JSON is empty: the food diary stays off until the key is added as a production environment secret."
           fi
           # The key is stored as the JSON file's text; the bot takes it
           # base64-encoded on one line. Mask the encoded form too.
@@ -159,6 +177,9 @@ jobs:
             fi
             if [ -n "$WATCH_B64" ]; then
               printf 'RECOVERY_WATCH_CREDENTIALS_B64=%s\n' "$WATCH_B64"
+            fi
+            if [ -n "$FOOD_DRIVE_FOLDER_ID" ]; then
+              printf 'RECOVERY_FOOD_DRIVE_FOLDER_ID=%s\n' "$FOOD_DRIVE_FOLDER_ID"
             fi
           } | ssh \
             -i ~/.ssh/deploy_key -p "$PORT" \

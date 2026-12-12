@@ -23,6 +23,7 @@ from sqlalchemy import (
     Computed,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -177,6 +178,10 @@ class User(Base):
     # export file was imported last, and when. Both NULL until the first import.
     watch_file_modified_utc: Mapped[datetime | None] = utc_column(nullable=True)
     watch_imported_at_utc: Mapped[datetime | None] = utc_column(nullable=True)
+    # Food diary snapshots (see ``recovery.foodlog``): which file was imported
+    # last ("<file id>@<its modification time>"), and when.
+    food_snapshot: Mapped[str | None] = mapped_column(Text)
+    food_imported_at_utc: Mapped[datetime | None] = utc_column(nullable=True)
     created_at_utc: Mapped[datetime] = utc_column(default=True)
 
 
@@ -570,8 +575,9 @@ class WatchSleepSession(Base):
 
 
 class WatchDailySteps(Base):
-    """Steps the watch counted on one local day (one source only: steps from
-    the phone and from the watch are never added together)."""
+    """What the watch counted on one local day: steps and active kilocalories
+    (one source only: steps from the phone and from the watch are never added
+    together). Either can be missing for a day — then it is NULL, not 0."""
 
     __tablename__ = "watch_daily_steps"
 
@@ -579,8 +585,65 @@ class WatchDailySteps(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     local_date: Mapped[date] = mapped_column(Date, primary_key=True)
-    steps: Mapped[int] = mapped_column(Integer, nullable=False)
+    steps: Mapped[int | None] = mapped_column(Integer)
+    active_kcal: Mapped[int | None] = mapped_column(Integer)
     source_package: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at_utc: Mapped[datetime] = utc_column(default=True)
+
+
+class WatchWorkout(Base):
+    """A workout the watch recorded, as found in Health Connect's export.
+
+    Start and end are what the watch wrote: a recording started late covers
+    only part of the class, and nothing here corrects it. ``local_date`` is
+    the day the workout started on, by the offset the device recorded.
+    """
+
+    __tablename__ = "watch_workouts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "record_uid"),
+        Index("ix_watch_workouts_user_date", "user_id", "local_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = user_fk()
+    record_uid: Mapped[str] = mapped_column(Text, nullable=False)  # Health Connect's record id
+    start_at_utc: Mapped[datetime] = utc_column()
+    end_at_utc: Mapped[datetime] = utc_column()
+    local_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    local_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    local_date: Mapped[date] = mapped_column(Date, nullable=False)
+    exercise_type: Mapped[int | None] = mapped_column(Integer)  # Health Connect's code
+    title: Mapped[str | None] = mapped_column(Text)
+    source_package: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at_utc: Mapped[datetime] = utc_column(default=True)
+
+
+class FoodDay(Base):
+    """One finished day of the owner's food diary, as its daily snapshot gives it.
+
+    The diary is kept elsewhere (a spreadsheet); the bot only reads the totals.
+    Values are estimates in part, so reports show them rounded. An empty cell
+    is NULL — no data, not zero. ``workout`` is the owner's own description of
+    the day's training, which the watch's record may cover only partly.
+    """
+
+    __tablename__ = "food_days"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    local_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kcal_total: Mapped[float | None] = mapped_column(Float)
+    protein_g: Mapped[float | None] = mapped_column(Float)
+    fat_g: Mapped[float | None] = mapped_column(Float)
+    carbs_g: Mapped[float | None] = mapped_column(Float)
+    # kcal by meal: {"breakfast": 445.4, "lunch": 0, ...}; only the meals given.
+    meals: Mapped[dict[str, float]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    workout: Mapped[str | None] = mapped_column(Text)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)  # the snapshot's name
     imported_at_utc: Mapped[datetime] = utc_column(default=True)
 
 
