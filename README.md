@@ -24,7 +24,8 @@ Nothing is shared between copies, and the bot answers only its owner.
 | `/discuss` | Add an item to discuss at your next session |
 | `/session` | Factual summary since your last session, plus a Markdown file |
 | `/week` | The last 7 days as a Markdown file |
-| `/watch` | Optional: bring in sleep and steps from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
+| `/watch` | Optional: bring in sleep, steps and workouts from your watch now, and see how far the data reaches ([Watch data](#watch-data-optional)) |
+| `/food` | Optional: bring in the newest daily file of your food diary now ([Food diary](#food-diary-optional)) |
 | `/cycle` | Optional, off by default: mark the first day of a period; the reports then show the cycle day next to each day ([Cycle days](#cycle-days-optional)) |
 | `/settings` | Times, timezone, session, quiet hours, reminders, the battery, bedtime, evening walk, optional question sets |
 | `/privacy`, `/export_all`, `/delete_me` | What is stored; full JSON export; delete everything |
@@ -39,17 +40,26 @@ bot stops the normal flow and shows an emergency number.
 `/week` and the session brief (`/session`) contain, besides each day's records:
 
 - **Вечер → следующее утро:** each evening (charge, obligations, episodes,
-  what kept the mind busy, pressure) next to the night and the following
-  morning (sleep, falling asleep, what happened before sleep, charge), plus
-  how often the morning charge was lower than the evening one.
+  what kept the mind busy, pressure, training) next to the night and the
+  following morning (sleep, falling asleep, what happened before sleep, charge).
 - **Эпизоды за период:** per kind of episode, how many times it gave, took,
   did both or neither. For "both", which resources it gave and took; split by
-  "по желанию / по необходимости".
+  "по желанию / по необходимости". An episode without a rating says whether
+  the question was skipped (*без оценки*) or never asked (*не спрашивалось*).
 - **Гипотезы:** the week-2 hypotheses as questions, each with the matching
-  facts and counts side by side.
+  facts and counts side by side — including the evening's own "better / same /
+  worse than in the morning" next to both charges, and the mornings after days
+  with training.
 
 These are counts, never averages, and never "X caused Y". With fewer than
-three cases the line says *данных недостаточно*.
+three observed cases (mornings with a charge, rated episodes) the line says
+*данных недостаточно*. A check-in finished without a single answer is not
+counted as a record.
+
+**Marking a session.** "Сессия прошла" under a brief marks the day that brief
+was made for, even when pressed later; the reply names the date and offers
+"Другая дата" and "Убрать отметку". The next brief starts from the latest mark
+and shows it as "Прошлая сессия: …" with the same two actions.
 
 ### Evening wind-down and parked thoughts
 
@@ -108,9 +118,10 @@ assigns a "cost" to activities.
 ### Watch data (optional)
 
 If you wear a watch whose app writes to Android's **Health Connect** (tested
-with a Xiaomi watch and Mi Fitness), the bot can show two things from it next
-to your answers: **when you slept** and **how many steps** you took. It asks
-nothing extra, and the data is there on days when you skipped a check-in.
+with a Xiaomi watch and Mi Fitness), the bot can show what it recorded next to
+your answers: **when you slept**, **how many steps** you took, **active
+kilocalories** and the **workouts** it timed. It asks nothing extra, and the
+data is there on days when you skipped a check-in.
 
 ```
 ### Чт, 12 ноября 2026
@@ -119,6 +130,8 @@ nothing extra, and the data is there on days when you skipped a check-in.
 - Сон: 03:23–08:03, сна 4 ч 40 мин
 - Сон без стадий: 09:04–09:57
 - Шаги: 11 815
+- Активные ккал: 870
+- Тренировка по часам: 17:10–17:52 (42 мин)
 
 **Утро**
 - после сна: средне · физическая энергия: 5/10 · …
@@ -132,6 +145,9 @@ nothing extra, and the data is there on days when you skipped a check-in.
   night and any return to sleep before noon.
 - Watch data never counts as your own record of a day: a day with only watch
   data still reads "нет записей".
+- A workout is shown with the times the watch wrote. A recording started late
+  covers only part of the class, and the bot doesn't correct it or name the
+  kind of exercise.
 - Heart rate, SpO2 and everything else in Health Connect is not read.
 
 How it gets there: Health Connect has no cloud API, but it can export its data
@@ -172,6 +188,44 @@ is Health Connect's internal database, not a documented format; if an Android
 update changes it, the bot refuses the file, keeps the data it already has and
 `/watch` says so.
 
+### Food diary (optional)
+
+If you keep a food diary somewhere else and it can write a daily summary to
+Google Drive, the bot can put that day next to your answers. It reads one kind
+of file from one folder, `days_YYYY-MM-DD.csv`: one row per finished day, every
+file a full snapshot up to the date in its name. Only the newest file is read,
+and nothing in the folder is ever changed.
+
+```
+**Дневник питания**
+- Тренировка: йога, 1 час (18:00–19:00)
+- Питание: ~2 250 ккал · белки 118 г · жиры 80 г · углеводы 250 г
+- По приёмам пищи, ккал: завтрак 500 · перекусы 400 · ужин 1 150 · напитки 200
+```
+
+- Columns are found by name: `date`, `kcal_total`, `protein_g`, `fat_g`,
+  `carbs_g`, `kcal_breakfast`, `kcal_lunch`, `kcal_snacks`, `kcal_dinner`,
+  `kcal_drinks`, `workout`. UTF-8, comma-separated, dates `YYYY-MM-DD`, a point
+  as the decimal separator. An empty cell is "no data", not zero.
+- A diary is partly an estimate, so kilocalories are rounded to tens. No
+  targets, no deficit, no rating.
+- `workout` is your own description of the day's training. It goes into
+  "Вечер → следующее утро" and into the question "Как проходит утро после дня
+  с тренировкой?" (the watch's record is used when the diary has none).
+- `/week` shows the food; the **session brief shows only the training** — it is
+  the document you take to someone else.
+- Steps and active kilocalories in such a file are not read: the bot takes them
+  from the watch directly. A per-product journal next to it is not read either.
+- The diary never counts as your own record of a day.
+
+**Setting it up** (needs the service account from [Watch data](#watch-data-optional)):
+share the folder with the service account's e-mail as **Viewer**, then set
+`RECOVERY_FOOD_DRIVE_FOLDER_ID` to the folder's id (the part after `/folders/`
+in its link) in `.env` — or add the `production` environment secret
+`FOOD_DRIVE_FOLDER_ID` and deploy. `/food` runs the import on request and says
+how far the diary reaches or what is wrong. A file that doesn't look as
+described is refused and the earlier data stays.
+
 ### Cycle days (optional)
 
 The cycle is context worth having next to energy and sleep — for those who
@@ -180,18 +234,28 @@ the settings summary, `/privacy` or the reports mentions it. Turn it on in
 `/settings → 🧩 Дополнительно → Дни цикла`, or send `/cycle` and tap "Включить".
 
 `/cycle` then marks the first day of a period — one tap, once a cycle
-("Началось сегодня" / "Вчера" / "Другая дата", where several earlier dates can
-be typed at once). From then on every day in `/week` and `/session` carries its
-cycle day:
+("Началось сегодня" / "Вчера" / "Другая дата"). From then on every day in
+`/week` carries its cycle day, and the days of the period itself are marked:
 
 ```
-### Сб, 28 ноября 2026 · день цикла 5
+### Сб, 28 ноября 2026 · день цикла 5, месячные
 ```
 
 - The number is date arithmetic from your own marks, nothing more: no phases,
   no forecast of the next period, no fertile window.
-- The bot never asks about it and never reminds. If the last mark is more than
-  60 days old, the number is simply left out until there is a new one.
+- A period has an end. Until you mark it, the period is taken to last 5 days.
+  From day 5 the bot asks once a day, a quarter of an hour before the evening
+  check-in: "Они закончились?" — "Да, сегодня" / "Да, вчера" / "Ещё нет". "Ещё
+  нет" keeps that day a period day and the question comes back the next day; it
+  stops after day 10. The end can also be set or changed in `/cycle`
+  ("Закончились сегодня" / "вчера" / "Другой день конца").
+- "Другая дата" takes several earlier periods at once, with or without the last
+  day: `28.10-01.11, 24.11`.
+- The day numbers are for you, in `/week`. The session brief (`/session`)
+  carries none of this — only one line when a period fell within its days:
+  "В этот период были месячные — это может влиять на состояние."
+- The bot never reminds about the *start* of a period. If the last mark is more
+  than 60 days old, the number is simply left out until there is a new one.
 - A second mark within 10 days of another replaces it — that is how a mis-tap
   is corrected. "Убрать отметку" removes the latest one.
 - Turning it off hides everything again; the marks are kept in case you turn it

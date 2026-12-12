@@ -29,11 +29,29 @@ from recovery.texts import ru
 
 MIN_CASES = 3
 
+EVENING_FELT = (
+    ("better", "вечером лучше, чем утром"),
+    ("same", "вечером так же"),
+    ("worse", "вечером хуже, чем утром"),
+)
+
 EFFECT_SHORT = {"gave": "дало", "took": "забрало", "both": "оба", "neutral": "нейтрально"}
+# An episode without an effect: the owner skipped "как это было?" — or the bot
+# never asked (only the first few episodes of an evening are asked about, and a
+# check-in can be finished early). The two are different facts.
+SKIPPED = "без оценки"
+NOT_ASKED = "не спрашивалось"
 
 
-def _effect_short(e: DayEpisode) -> str:
-    return EFFECT_SHORT.get(e.effect or "", "без оценки")
+def was_asked(checkin: Checkin, e: DayEpisode) -> bool:
+    """Was "как это было?" put to the owner for this episode?"""
+    return f"rate.{e.kind}" in (checkin.question_status or {})
+
+
+def _effect_short(e: DayEpisode, checkin: Checkin) -> str:
+    if e.effect:
+        return EFFECT_SHORT.get(e.effect, e.effect)
+    return SKIPPED if was_asked(checkin, e) else NOT_ASKED
 
 
 def short_date(d: date) -> str:
@@ -94,7 +112,7 @@ def _evening_parts(p: Pair) -> list[str]:
     episodes = _ordered_episodes(c, p.day)
     if episodes:
         parts.append(
-            "эпизоды: " + "; ".join(f"{episode_name(e)} — {_effect_short(e)}" for e in episodes)
+            "эпизоды: " + "; ".join(f"{episode_name(e)} — {_effect_short(e, c)}" for e in episodes)
         )
     if c.preoccupation:
         parts.append(f"мысли занимает: {ru.PREOCCUPATION_LABELS[c.preoccupation].lower()}")
@@ -103,6 +121,8 @@ def _evening_parts(p: Pair) -> list[str]:
         parts.append(
             "давление: " + (", ".join(pressure_label(v) for v in pressure) if pressure else "нет")
         )
+    if p.day.workout:
+        parts.append(ru.PAIR_WORKOUT.format(text=p.day.workout))
     return parts
 
 
@@ -138,26 +158,6 @@ def _morning_parts(p: Pair) -> list[str]:
     return parts
 
 
-def lower_by_morning(pair_list: list[Pair]) -> tuple[int, int]:
-    """(pairs where the morning charge was lower than the evening one, pairs with both)."""
-    both = [
-        p
-        for p in pair_list
-        if p.morning is not None
-        and p.evening.battery_pct is not None
-        and p.morning.battery_pct is not None
-    ]
-    lower = sum(
-        1
-        for p in both
-        if p.morning is not None
-        and p.morning.battery_pct is not None
-        and p.evening.battery_pct is not None
-        and p.morning.battery_pct < p.evening.battery_pct
-    )
-    return lower, len(both)
-
-
 def evening_to_morning_section(digest: Digest) -> str | None:
     pair_list = [p for p in pairs(digest) if p.morning is not None]
     if not pair_list:
@@ -171,11 +171,7 @@ def evening_to_morning_section(digest: Digest) -> str | None:
             f"- {short_date(p.day.date)} → {short_date(p.next_day.date)}: "
             f"вечер — {evening}; утро — {morning}"
         )
-    lower, total = lower_by_morning(pair_list)
-    parts = [ru.EVENING_MORNING_TITLE, "\n".join(lines)]
-    if total:
-        parts.append(ru.LOWER_BY_MORNING.format(count=lower, total=total) + _enough(total))
-    return "\n\n".join(parts)
+    return "\n\n".join([ru.EVENING_MORNING_TITLE, "\n".join(lines)])
 
 
 # --- day episodes ----------------------------------------------------------------------
@@ -183,12 +179,31 @@ def _episodes(digest: Digest) -> list[DayEpisode]:
     return [e for d in digest.days for eps in d.episodes.values() for e in eps]
 
 
-def _effects(episodes: list[DayEpisode]) -> str:
-    counts = Counter(e.effect or "unrated" for e in episodes)
+def _not_asked(digest: Digest) -> set[int]:
+    """Episodes (by object identity) the bot never asked "как это было?" about."""
+    return {
+        id(e)
+        for d in digest.days
+        for c in d.checkins
+        for e in d.episodes.get(c.id, [])
+        if not e.effect and not was_asked(c, e)
+    }
+
+
+def _rated(episodes: list[DayEpisode]) -> int:
+    return sum(1 for e in episodes if e.effect)
+
+
+def _effects(episodes: list[DayEpisode], not_asked: frozenset[int] | set[int] = frozenset()) -> str:
+    counts = Counter(
+        e.effect or ("not_asked" if id(e) in not_asked else "skipped") for e in episodes
+    )
     labels = [("gave", "дало"), ("took", "забрало"), ("both", "оба"), ("neutral", "нейтрально")]
     parts = [f"{label} {counts[key]}" for key, label in labels if counts[key]]
-    if counts["unrated"]:
-        parts.append(f"без оценки {counts['unrated']}")
+    if counts["skipped"]:
+        parts.append(f"{SKIPPED} {counts['skipped']}")
+    if counts["not_asked"]:
+        parts.append(f"{NOT_ASKED} {counts['not_asked']}")
     return ", ".join(parts)
 
 
@@ -201,13 +216,14 @@ def episodes_section(digest: Digest) -> str | None:
     episodes = _episodes(digest)
     if not episodes:
         return None
+    not_asked = _not_asked(digest)
     by_kind: dict[str, list[DayEpisode]] = defaultdict(list)
     for e in episodes:
         by_kind[e.kind].append(e)
     lines = []
     for kind, group in sorted(by_kind.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         name = ru.OTHER_SHORT if kind == "other" else ru.EPISODE_LABELS[kind].lower()
-        line = f"- {name} — {len(group)}: {_effects(group)}"
+        line = f"- {name} — {len(group)}: {_effects(group, not_asked)}"
         both = [e for e in group if e.effect == "both"]
         if both:
             gave, took = _resources(both, "gave"), _resources(both, "took")
@@ -222,14 +238,32 @@ def episodes_section(digest: Digest) -> str | None:
             chosen = [e for e in group if e.choice == choice]
             if chosen:
                 line += f"; {ru.CHOICE_LABELS[choice].lower()}: {_effects(chosen)}"
-        lines.append(line + _enough(len(group)))
+        # Enough data means enough *rated* episodes, not enough mentions.
+        lines.append(line + _enough(_rated(group)))
     return "\n\n".join([ru.EPISODES_SECTION_TITLE, "\n".join(lines)])
 
 
 # --- hypotheses ----------------------------------------------------------------------
+def _with_morning_charge(group: list[Pair]) -> list[Pair]:
+    return [p for p in group if p.morning is not None and p.morning.battery_pct is not None]
+
+
 def _group_line(label: str, group: list[Pair]) -> str:
+    """Enough data means enough mornings with a charge — an evening without a
+    next-morning charge is not an observation of what followed it."""
     mornings = _charges(p.morning for p in group)
-    return f"- {label}: {len(group)} веч., утром заряд: {mornings}{_enough(len(group))}"
+    observed = len(_with_morning_charge(group))
+    return f"- {label}: {len(group)} веч., утром заряд: {mornings}{_enough(observed)}"
+
+
+def _evening_to_morning(group: list[Pair]) -> str:
+    """'60→30%, 50→60%': the evening charge and the next morning's, side by side."""
+    both = [p for p in _with_morning_charge(group) if p.evening.battery_pct is not None]
+    if not both:
+        return "—"
+    return ", ".join(
+        f"{p.evening.battery_pct}→{p.morning.battery_pct}%" for p in both if p.morning is not None
+    )
 
 
 def hypotheses_section(digest: Digest) -> str | None:
@@ -274,7 +308,7 @@ def hypotheses_section(digest: Digest) -> str | None:
             if group:
                 rows.append(
                     f"- {ru.CHOICE_LABELS[choice].lower()}: {len(group)} — {_effects(group)}"
-                    + _enough(len(group))
+                    + _enough(_rated(group))
                 )
         blocks.append("\n".join([ru.H_CHOICE, *rows]))
 
@@ -297,23 +331,36 @@ def hypotheses_section(digest: Digest) -> str | None:
         if demands:
             rows.append(
                 f"- «требования к себе» как эпизод: {len(demands)} — {_effects(demands)}"
-                + _enough(len(demands))
+                + _enough(_rated(demands))
             )
         blocks.append("\n".join([ru.H_PRESSURE, *rows]))
 
-    # 5. Does an evening improvement last until morning?
-    better = [p for p in pair_list if p.evening.comparison_to_morning == "better"]
-    if better:
-        lower, total = lower_by_morning(better)
-        blocks.append(
-            "\n".join(
-                [
-                    ru.H_EVENING_GAIN,
-                    f"- вечеров «лучше, чем утром»: {len(better)}; утром заряд ниже вечернего: "
-                    f"{lower} из {total}{_enough(total)}",
-                ]
+    # 5. Does an evening improvement last until morning? The evening's own answer
+    # ("лучше / так же / хуже, чем утром") next to both charges — no count of
+    # "lower by morning", which says nothing when the night always recharges.
+    felt_rows = []
+    for value, label in EVENING_FELT:
+        felt = [p for p in pair_list if p.evening.comparison_to_morning == value]
+        if felt:
+            observed = len(
+                [p for p in _with_morning_charge(felt) if p.evening.battery_pct is not None]
             )
-        )
+            felt_rows.append(
+                f"- {label}: {len(felt)} веч., заряд вечер → утро: "
+                f"{_evening_to_morning(felt)}{_enough(observed)}"
+            )
+    if felt_rows:
+        blocks.append("\n".join([ru.H_EVENING_GAIN, *felt_rows]))
+
+    # 6. The morning after a day with training. Only when some training was
+    # recorded at all: without the diary or the watch there is nothing to compare.
+    trained = [p for p in pair_list if p.day.workout]
+    if trained:
+        rest = [p for p in pair_list if not p.day.workout]
+        rows = [_group_line(ru.H_WORKOUT_DAY, trained)]
+        if rest:
+            rows.append(_group_line(ru.H_NO_WORKOUT_DAY, rest))
+        blocks.append("\n".join([ru.H_WORKOUT, *rows]))
 
     if not blocks:
         return None

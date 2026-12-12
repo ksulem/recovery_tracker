@@ -7,19 +7,24 @@ it: every table and column used is checked first, and an export that doesn't
 look as expected raises ``UnsupportedExport`` instead of producing half-right
 numbers. Written against schema version 28 (November 2026).
 
-Only two things are taken, and only from one writing app (the watch's):
+Only these are taken, and only from one writing app (the watch's):
 
 * sleep sessions — start, end, and minutes asleep / awake when the watch wrote
   stages. Sessions without stages keep ``asleep_minutes`` empty;
 * steps per local day. The phone counts steps too; the two sources are never
-  added together.
+  added together;
+* workouts the watch recorded — start and end as recorded (a watch started
+  late records only part of the class; nothing is corrected here);
+* active kilocalories per local day.
+
+The last two are optional: an export without those tables is still read.
 """
 
 import shutil
 import sqlite3
 import zipfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -46,6 +51,21 @@ REQUIRED = {
 }
 
 
+# Read when present; an export that lacks them simply has no such data.
+OPTIONAL = {
+    "exercise_session_record_table": {
+        "uuid",
+        "app_info_id",
+        "start_time",
+        "start_zone_offset",
+        "end_time",
+        "end_zone_offset",
+    },
+    "active_calories_burned_record_table": {"app_info_id", "local_date", "energy"},
+}
+CALORIES_IN_KCAL = 1000  # Health Connect stores energy in (small) calories
+
+
 class UnsupportedExport(Exception):
     """The file is not a Health Connect export this code can read."""
 
@@ -69,16 +89,40 @@ class DailySteps:
 
 
 @dataclass(frozen=True)
+class Workout:
+    uid: str
+    start_utc: datetime
+    end_utc: datetime
+    local_start: datetime
+    local_end: datetime
+    exercise_type: int | None  # Health Connect's code, kept as recorded
+    title: str | None
+
+
+@dataclass(frozen=True)
+class DailyEnergy:
+    local_date: date
+    active_kcal: int
+
+
+@dataclass(frozen=True)
 class Export:
     schema_version: int
     package: str  # the app whose records these are
     sleep: list[SleepSession]
     steps: list[DailySteps]
+    workouts: list[Workout] = field(default_factory=list)
+    energy: list[DailyEnergy] = field(default_factory=list)
 
     @property
     def first_date(self) -> date | None:
         """The earliest local day the export has anything for."""
-        days = [s.local_start.date() for s in self.sleep] + [d.local_date for d in self.steps]
+        days = (
+            [s.local_start.date() for s in self.sleep]
+            + [d.local_date for d in self.steps]
+            + [w.local_start.date() for w in self.workouts]
+            + [e.local_date for e in self.energy]
+        )
         return min(days) if days else None
 
 
@@ -107,6 +151,11 @@ def _check_layout(db: sqlite3.Connection) -> None:
             raise UnsupportedExport(f"table {table} lacks {', '.join(sorted(missing))}")
 
 
+def _has(db: sqlite3.Connection, table: str) -> bool:
+    found = {row[1] for row in db.execute(f'PRAGMA table_xinfo("{table}")')}
+    return OPTIONAL[table] <= found
+
+
 def _moment(epoch_millis: int) -> datetime:
     return datetime.fromtimestamp(epoch_millis / 1000, UTC)
 
@@ -130,7 +179,14 @@ def read_export(db_path: Path, package: str) -> Export:
         try:
             version = int(db.execute("PRAGMA user_version").fetchone()[0])
             _check_layout(db)
-            return Export(version, package, _sleep(db, package), _steps(db, package))
+            return Export(
+                version,
+                package,
+                _sleep(db, package),
+                _steps(db, package),
+                _workouts(db, package),
+                _energy(db, package),
+            )
         except sqlite3.Error as exc:
             raise UnsupportedExport(f"cannot read the database: {exc}") from exc
     finally:
@@ -162,7 +218,7 @@ def _sleep(db: sqlite3.Connection, package: str) -> list[SleepSession]:
         uid = row["uuid"]
         sessions.append(
             SleepSession(
-                uid=uid.hex() if isinstance(uid, bytes) else str(uid),
+                uid=_uid(uid),
                 start_utc=start,
                 end_utc=end,
                 local_start=_local(start, row["start_zone_offset"]),
@@ -186,4 +242,56 @@ def _steps(db: sqlite3.Connection, package: str) -> list[DailySteps]:
         DailySteps(EPOCH + timedelta(days=row["day"]), int(row["steps"]))
         for row in rows
         if row["steps"] is not None
+    ]
+
+
+def _uid(value: object) -> str:
+    return value.hex() if isinstance(value, bytes) else str(value)
+
+
+def _workouts(db: sqlite3.Connection, package: str) -> list[Workout]:
+    table = "exercise_session_record_table"
+    if not _has(db, table):
+        return []
+    workouts = []
+    for row in db.execute(
+        f"SELECT e.* FROM {table} e "
+        "JOIN application_info_table a ON a.row_id = e.app_info_id "
+        "WHERE a.package_name = ? ORDER BY e.start_time",
+        (package,),
+    ):
+        if row["end_time"] <= row["start_time"]:
+            continue
+        start, end = _moment(row["start_time"]), _moment(row["end_time"])
+        keys = row.keys()
+        kind = row["exercise_type"] if "exercise_type" in keys else None
+        title = str(row["title"]).strip() if "title" in keys and row["title"] else ""
+        workouts.append(
+            Workout(
+                uid=_uid(row["uuid"]),
+                start_utc=start,
+                end_utc=end,
+                local_start=_local(start, row["start_zone_offset"]),
+                local_end=_local(end, row["end_zone_offset"]),
+                exercise_type=int(kind) if kind is not None else None,
+                title=title or None,
+            )
+        )
+    return workouts
+
+
+def _energy(db: sqlite3.Connection, package: str) -> list[DailyEnergy]:
+    table = "active_calories_burned_record_table"
+    if not _has(db, table):
+        return []
+    rows = db.execute(
+        f"SELECT s.local_date AS day, SUM(s.energy) AS energy FROM {table} s "
+        "JOIN application_info_table a ON a.row_id = s.app_info_id "
+        "WHERE a.package_name = ? GROUP BY s.local_date ORDER BY s.local_date",
+        (package,),
+    )
+    return [
+        DailyEnergy(EPOCH + timedelta(days=row["day"]), round(row["energy"] / CALORIES_IN_KCAL))
+        for row in rows
+        if row["energy"] is not None
     ]

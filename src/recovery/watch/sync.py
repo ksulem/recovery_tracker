@@ -1,4 +1,5 @@
-"""Brings watch data into the bot: sleep sessions and daily steps.
+"""Brings watch data into the bot: sleep sessions, daily steps and active
+kilocalories, and the workouts the watch recorded.
 
 Health Connect on the phone writes its scheduled export to Google Drive; a few
 times a day the bot looks at that file's modification time and imports it when
@@ -23,7 +24,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from recovery.clock import utcnow
-from recovery.db.models import User, WatchDailySteps, WatchSleepSession
+from recovery.db.models import User, WatchDailySteps, WatchSleepSession, WatchWorkout
 from recovery.watch.drive import DriveError, DriveFile
 from recovery.watch.health_connect import Export, UnsupportedExport, extract_db, read_export
 
@@ -86,7 +87,9 @@ async def _latest(session: AsyncSession, user: User) -> tuple[date | None, date 
         select(func.max(WatchSleepSession.wake_date)).where(WatchSleepSession.user_id == user.id)
     )
     steps_until = await session.scalar(
-        select(func.max(WatchDailySteps.local_date)).where(WatchDailySteps.user_id == user.id)
+        select(func.max(WatchDailySteps.local_date)).where(
+            WatchDailySteps.user_id == user.id, WatchDailySteps.steps.is_not(None)
+        )
     )
     return sleep_until, steps_until
 
@@ -104,6 +107,11 @@ async def store(session: AsyncSession, user: User, export: Export) -> None:
     await session.execute(
         delete(WatchDailySteps).where(
             WatchDailySteps.user_id == user.id, WatchDailySteps.local_date >= first
+        )
+    )
+    await session.execute(
+        delete(WatchWorkout).where(
+            WatchWorkout.user_id == user.id, WatchWorkout.local_date >= first
         )
     )
     now = utcnow()
@@ -124,15 +132,35 @@ async def store(session: AsyncSession, user: User, export: Export) -> None:
         )
         for s in export.sleep
     )
+    # One row per day: steps and active kilocalories, either of which can be absent.
+    steps = {d.local_date: d.steps for d in export.steps}
+    energy = {e.local_date: e.active_kcal for e in export.energy}
     session.add_all(
         WatchDailySteps(
             user_id=user.id,
-            local_date=d.local_date,
-            steps=d.steps,
+            local_date=day,
+            steps=steps.get(day),
+            active_kcal=energy.get(day),
             source_package=export.package,
             imported_at_utc=now,
         )
-        for d in export.steps
+        for day in sorted(steps.keys() | energy.keys())
+    )
+    session.add_all(
+        WatchWorkout(
+            user_id=user.id,
+            record_uid=w.uid,
+            start_at_utc=w.start_utc,
+            end_at_utc=w.end_utc,
+            local_start=w.local_start,
+            local_end=w.local_end,
+            local_date=w.local_start.date(),
+            exercise_type=w.exercise_type,
+            title=w.title,
+            source_package=export.package,
+            imported_at_utc=now,
+        )
+        for w in export.workouts
     )
     await session.flush()
 

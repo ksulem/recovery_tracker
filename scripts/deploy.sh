@@ -93,7 +93,7 @@ wait_healthy() {
 }
 
 # --- settings managed by the CD workflow (optional) ---------------------------------
-MANAGED_SETTINGS="RECOVERY_WATCH_DRIVE_FILE_ID RECOVERY_WATCH_CREDENTIALS_B64"
+MANAGED_SETTINGS="RECOVERY_WATCH_DRIVE_FILE_ID RECOVERY_WATCH_CREDENTIALS_B64 RECOVERY_FOOD_DRIVE_FOLDER_ID"
 
 # Replace or add one NAME=VALUE line in .env. Values are limited to base64 and
 # id characters, so they can't break the file or the sed expression.

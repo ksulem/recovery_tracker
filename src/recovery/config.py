@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     watch_source_package: str = "com.xiaomi.wearable"  # the app the watch writes through
     watch_check_hours: int = 3  # how often to look for a new export
 
+    # Food diary (optional): a Google Drive folder with daily snapshots
+    # (days_YYYY-MM-DD.csv), read with the same service-account key as above.
+    # Off unless both the folder id and the key are set.
+    food_drive_folder_id: str | None = None
+    food_check_hours: int = 3  # how often to look for a new snapshot
+
     @field_validator("default_timezone")
     @classmethod
     def _valid_timezone(cls, value: str) -> str:
