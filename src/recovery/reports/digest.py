@@ -27,6 +27,7 @@ from recovery.db.models import (
     CheckinSymptom,
     DayEpisode,
     DiscussionItem,
+    FoodDay,
     LoadEvent,
     Message,
     ParkedThought,
@@ -35,6 +36,7 @@ from recovery.db.models import (
     User,
     WatchDailySteps,
     WatchSleepSession,
+    WatchWorkout,
 )
 from recovery.domain import (
     CheckinStatus,
@@ -76,6 +78,8 @@ def fmt_date(d: date, with_weekday: bool = True) -> str:
 
 
 def fmt_period(start: date, end: date) -> str:
+    if start == end:
+        return fmt_date(end, False)
     if start.year == end.year and start.month == end.month:
         return f"{start.day}–{end.day} {MONTHS_GENITIVE[end.month - 1]} {end.year}"
     return f"{fmt_date(start, False)} – {fmt_date(end, False)}"
@@ -95,16 +99,35 @@ class Day:
     notes: list[Message] = field(default_factory=list)
     episodes: dict[uuid.UUID, list[DayEpisode]] = field(default_factory=lambda: defaultdict(list))
     marks: dict[tuple[uuid.UUID, str], list[str]] = field(default_factory=lambda: defaultdict(list))
+    # Check-ins opened and finished without a single answer: not records of the
+    # day, kept only because the evening one still says when the day was closed.
+    blank: list[Checkin] = field(default_factory=list)
     # From the watch: sleep sessions that ended on this day, steps counted on it.
     sleep: list[WatchSleepSession] = field(default_factory=list)
     steps: int | None = None
+    active_kcal: int | None = None
+    workouts: list[WatchWorkout] = field(default_factory=list)  # that started on this day
+    # The food diary's totals for the day, if the diary is connected.
+    food: FoodDay | None = None
     # Counted from the owner's marks of a period's first day; None without them.
     cycle_day: int | None = None
+    period: bool = False  # a day of the period itself
 
     @property
     def has_records(self) -> bool:
         """The owner's own records; watch data doesn't make a day "filled in"."""
         return bool(self.checkins or self.notes)
+
+    @property
+    def workout(self) -> str | None:
+        """The day's training in a few words: the owner's own description from
+        the food diary, else the spans the watch recorded. None: nothing recorded."""
+        if self.food is not None and self.food.workout:
+            return self.food.workout
+        if self.workouts:
+            spans = ", ".join(workout_span(w) for w in self.workouts)
+            return ru.PAIR_WORKOUT_BY_WATCH.format(spans=spans)
+        return None
 
     def sleep_before_noon(self) -> list[WatchSleepSession]:
         """The night that ended this morning (and any return to sleep before
@@ -121,7 +144,8 @@ class Digest:
     start: date
     end: date
     days: list[Day]
-    cycle_starts: list[date] = field(default_factory=list)  # the marks the days go by
+    # The periods the days' cycle numbers are counted from.
+    cycle_periods: list[cycle.Period] = field(default_factory=list)
 
     @property
     def total_days(self) -> int:
@@ -133,6 +157,12 @@ class Digest:
 
     def count(self, kind: CheckinType) -> int:
         return sum(len(d.of_type(kind)) for d in self.days)
+
+
+def is_empty(c: Checkin) -> bool:
+    """No question answered (skips and the "подробнее?" gate don't count) and no note."""
+    answered = any(status == "answered" for status in (c.question_status or {}).values())
+    return not answered and not c.notes
 
 
 async def collect(session: AsyncSession, user: User, start: date, end: date) -> Digest:
@@ -149,6 +179,12 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
             .order_by(Checkin.created_at_utc)
         )
     ).all()
+    # A check-in that was opened and left without a single answer says nothing:
+    # it is not a record of the day and is not counted as a check-in.
+    for c in checkins:
+        if is_empty(c):
+            days[c.local_date].blank.append(c)
+    checkins = [c for c in checkins if not is_empty(c)]
     by_id = {c.id: c for c in checkins}
     for c in checkins:
         days[c.local_date].checkins.append(c)
@@ -228,25 +264,48 @@ async def collect(session: AsyncSession, user: User, start: date, end: date) -> 
     ).all()
     for row in steps:
         days[row.local_date].steps = row.steps
+        days[row.local_date].active_kcal = row.active_kcal
+    workouts = (
+        await session.scalars(
+            select(WatchWorkout)
+            .where(WatchWorkout.user_id == user.id, WatchWorkout.local_date.between(start, end))
+            .order_by(WatchWorkout.local_start)
+        )
+    ).all()
+    for workout in workouts:
+        days[workout.local_date].workouts.append(workout)
+    food = (
+        await session.scalars(
+            select(FoodDay).where(
+                FoodDay.user_id == user.id, FoodDay.local_date.between(start, end)
+            )
+        )
+    ).all()
+    for entry in food:
+        days[entry.local_date].food = entry
 
     # Cycle days are an opt-in: while off, nothing is shown even if marks exist.
-    marks = (
-        await cycle.starts(
+    periods = (
+        await cycle.periods(
             session, user, since=start - timedelta(days=cycle.MAX_CYCLE_DAY), until=end
         )
         if user.cycle_enabled
         else []
     )
+    starts = [p.start for p in periods]
     for day in days.values():
-        day.cycle_day = cycle.cycle_day(marks, day.date)
-    # Only the marks some day of the period is actually counted from.
+        day.cycle_day = cycle.cycle_day(starts, day.date)
+        day.period = day.cycle_day is not None and cycle.period_on(periods, day.date) is not None
+    # Only the periods some day of the report is actually counted from.
     used = {
         day.date - timedelta(days=day.cycle_day - 1)
         for day in days.values()
         if day.cycle_day is not None
     }
 
-    return Digest(start, end, [days[d] for d in sorted(days)], sorted(used))
+    return Digest(
+        start, end, [days[d] for d in sorted(days)], [p for p in periods if p.start in used]
+    )
 
 
 # --- rendering ---------------------------------------------------------------------
@@ -428,6 +487,50 @@ def sleep_span(s: WatchSleepSession) -> str:
     return f"{s.local_start:%H:%M}–{s.local_end:%H:%M}"
 
 
+def workout_span(w: WatchWorkout) -> str:
+    return f"{w.local_start:%H:%M}–{w.local_end:%H:%M}"
+
+
+def _thousands(value: float) -> str:
+    return f"{round(value):,}".replace(",", " ")
+
+
+def _round_kcal(value: float) -> int:
+    """To tens: part of the diary is an estimate, a precise figure would mislead."""
+    return int(round(value / 10) * 10)
+
+
+def _food_block(day: Day, nutrition: bool) -> list[str]:
+    """The food diary's day. Without ``nutrition`` only the training is shown."""
+    food = day.food
+    if food is None:
+        return []
+    lines = []
+    if food.workout:
+        lines.append(ru.FOOD_WORKOUT.format(text=food.workout))
+    if nutrition:
+        parts = []
+        if food.kcal_total is not None:
+            parts.append(ru.FOOD_KCAL.format(kcal=_thousands(_round_kcal(food.kcal_total))))
+        for value, label in (
+            (food.protein_g, ru.FOOD_PROTEIN),
+            (food.fat_g, ru.FOOD_FAT),
+            (food.carbs_g, ru.FOOD_CARBS),
+        ):
+            if value is not None:
+                parts.append(label.format(grams=round(value)))
+        if parts:
+            lines.append(" · ".join(parts))
+        meals = [
+            f"{label} {_thousands(_round_kcal(food.meals[key]))}"
+            for key, label in ru.FOOD_MEAL_LABELS.items()
+            if food.meals.get(key)  # a meal with 0 kcal was not eaten: not listed
+        ]
+        if meals:
+            lines.append(ru.FOOD_MEALS.format(meals=" · ".join(meals)))
+    return ["", ru.FOOD_TITLE, *(f"- {line}" for line in lines)] if lines else []
+
+
 def _watch_block(day: Day) -> list[str]:
     """What the watch recorded, as recorded: no totals across sessions, no rating."""
     lines = []
@@ -439,20 +542,34 @@ def _watch_block(day: Day) -> list[str]:
         else:
             lines.append(ru.WATCH_SLEEP_NO_STAGES.format(start=start, end=end))
     if day.steps is not None:
-        lines.append(ru.WATCH_STEPS.format(steps=f"{day.steps:,}".replace(",", " ")))
+        lines.append(ru.WATCH_STEPS.format(steps=_thousands(day.steps)))
+    if day.active_kcal is not None:
+        lines.append(ru.WATCH_ACTIVE_KCAL.format(kcal=_thousands(day.active_kcal)))
+    for w in day.workouts:
+        minutes = round((w.local_end - w.local_start).total_seconds() / 60)
+        line = ru.WATCH_WORKOUT.format(
+            start=f"{w.local_start:%H:%M}",
+            end=f"{w.local_end:%H:%M}",
+            duration=fmt_minutes(minutes),
+        )
+        lines.append(f"{line} — {w.title}" if w.title else line)
     return ["", ru.WATCH_TITLE, *(f"- {line}" for line in lines)] if lines else []
 
 
-def render_day(day: Day) -> str:
+def render_day(day: Day, cycle_days: bool = True, nutrition: bool = True) -> str:
     header = f"### {fmt_date(day.date)}"
-    if day.cycle_day is not None:
+    if cycle_days and day.cycle_day is not None:
         header += ru.CYCLE_DAY_SUFFIX.format(day=day.cycle_day)
+        if day.period:
+            header += ru.CYCLE_PERIOD_SUFFIX
     out = [header]
     if not day.has_records:
         out.append("_нет записей_")
         out += _watch_block(day)
+        out += _food_block(day, nutrition)
         return "\n".join(out)
     out += _watch_block(day)  # the night comes before the morning's answers
+    out += _food_block(day, nutrition)
     titles = {
         CheckinType.MORNING: "Утро",
         CheckinType.EVENING: "Вечер",
@@ -477,8 +594,8 @@ def render_day(day: Day) -> str:
     return "\n".join(out)
 
 
-def render_days(digest: Digest) -> str:
-    return "\n\n".join(render_day(d) for d in digest.days)
+def render_days(digest: Digest, cycle_days: bool = True, nutrition: bool = True) -> str:
+    return "\n\n".join(render_day(d, cycle_days, nutrition) for d in digest.days)
 
 
 def reserve_count_line(digest: Digest) -> str | None:
@@ -519,8 +636,10 @@ def day_review_line(digest: Digest) -> str | None:
     evenings = [
         c
         for d in digest.days
-        for c in d.of_type(CheckinType.EVENING)
-        if c.bedtime is not None
+        # An evening closed without answers still closed the day at that time.
+        for c in [*d.of_type(CheckinType.EVENING), *d.blank]
+        if c.checkin_type == CheckinType.EVENING
+        and c.bedtime is not None
         and c.completed_at_utc is not None
         and c.status == CheckinStatus.COMPLETED
     ]
@@ -609,11 +728,43 @@ def watch_line(digest: Digest) -> str | None:
     return ru.WATCH_COVERAGE.format(nights=nights, days=days, total=digest.total_days)
 
 
-def cycle_line(digest: Digest) -> str | None:
-    if not digest.cycle_starts:
+def food_line(digest: Digest) -> str | None:
+    """How much of the period the food diary covers — nothing if it isn't connected."""
+    days = sum(1 for d in digest.days if d.food is not None and d.food.kcal_total is not None)
+    if not days:
         return None
-    dates = ", ".join(fmt_date(d, with_weekday=False) for d in digest.cycle_starts)
-    return ru.CYCLE_COVERAGE.format(dates=dates)
+    return ru.FOOD_COVERAGE.format(days=days, total=digest.total_days)
+
+
+def workout_line(digest: Digest) -> str | None:
+    """Days with a recorded training; nothing when none was recorded (which is
+    not the same as "there was none")."""
+    days = sum(1 for d in digest.days if d.workout)
+    if not days:
+        return None
+    return ru.WORKOUT_COVERAGE.format(days=days, total=digest.total_days)
+
+
+def fmt_cycle_period(period: cycle.Period) -> str:
+    """'24–28 ноября 2026'; an unmarked end is said to be unmarked."""
+    if period.end is not None:
+        return fmt_period(period.start, period.end)
+    return ru.CYCLE_PERIOD_OPEN.format(
+        start=fmt_date(period.start, with_weekday=False), days=period.days
+    )
+
+
+def cycle_line(digest: Digest) -> str | None:
+    if not digest.cycle_periods:
+        return None
+    periods = "; ".join(fmt_cycle_period(p) for p in digest.cycle_periods)
+    return ru.CYCLE_COVERAGE.format(periods=periods)
+
+
+def period_note(digest: Digest) -> str | None:
+    """For the session brief: only that a period fell within these days — no
+    dates and no day numbers (the owner's choice for what she takes to a session)."""
+    return ru.CYCLE_SESSION_NOTE if any(day.period for day in digest.days) else None
 
 
 # --- documents ---------------------------------------------------------------------
@@ -628,6 +779,8 @@ async def week_markdown(session: AsyncSession, user: User) -> tuple[str, str]:
             f"# Неделя: {fmt_period(start, end)}",
             coverage_line(digest),
             *([watch] if (watch := watch_line(digest)) else []),
+            *([food] if (food := food_line(digest)) else []),
+            *([trained] if (trained := workout_line(digest)) else []),
             *([marks] if (marks := cycle_line(digest)) else []),
             "_Только записанные факты, без выводов. Ресурсы показаны по отдельности._",
             *([battery] if battery else []),
@@ -691,7 +844,8 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
         "## Данные за период",
         coverage_line(digest),
         *([watch] if (watch := watch_line(digest)) else []),
-        *([marks] if (marks := cycle_line(digest)) else []),
+        *([trained] if (trained := workout_line(digest)) else []),
+        *([period] if (period := period_note(digest)) else []),
         "## Что хочу обсудить",
     ]
     if items:
@@ -707,7 +861,8 @@ async def session_brief(session: AsyncSession, user: User) -> SessionBrief:
     if wind_down:
         parts.append(wind_down)
     parts += pattern_sections(digest)
-    parts += ["## По дням", render_days(digest)]
+    # The brief is read by someone else: the training is in it, the food is not.
+    parts += ["## По дням", render_days(digest, cycle_days=False, nutrition=False)]
     return SessionBrief(
         start=start,
         end=end,

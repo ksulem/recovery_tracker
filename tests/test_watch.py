@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from recovery.db.models import User, WatchDailySteps, WatchSleepSession
+from recovery.db.models import User, WatchDailySteps, WatchSleepSession, WatchWorkout
 from recovery.texts import ru
 from recovery.watch.drive import SCOPE, DriveError, DriveFile, ServiceAccount
 from recovery.watch.health_connect import DB_NAME, UnsupportedExport, extract_db, read_export
@@ -47,7 +47,18 @@ CREATE TABLE steps_record_table (
     start_time INTEGER, end_time INTEGER, local_date INTEGER, count INTEGER);
 PRAGMA user_version = 28;
 """
+# Tables a newer export also has; the import works with or without them.
+ACTIVITY_SCHEMA = """
+CREATE TABLE exercise_session_record_table (
+    row_id INTEGER PRIMARY KEY, uuid BLOB, app_info_id INTEGER,
+    start_time INTEGER, start_zone_offset INTEGER, end_time INTEGER, end_zone_offset INTEGER,
+    local_date INTEGER, notes TEXT, exercise_type INTEGER, title TEXT);
+CREATE TABLE active_calories_burned_record_table (
+    row_id INTEGER PRIMARY KEY, uuid BLOB, app_info_id INTEGER,
+    start_time INTEGER, end_time INTEGER, local_date INTEGER, energy REAL);
+"""
 LIGHT, DEEP, REM, AWAKE, UNKNOWN = 4, 5, 6, 1, 0
+DANCING = 10
 
 
 def at(day: int, hour: int, minute: int = 0) -> int:
@@ -92,6 +103,29 @@ class ExportBuilder:
         self.db.execute(
             "INSERT INTO steps_record_table (app_info_id, local_date, count) VALUES (?, ?, ?)",
             (self.apps[app], epoch_days, count),
+        )
+
+    def with_activity(self) -> "ExportBuilder":
+        self.db.executescript(ACTIVITY_SCHEMA)
+        return self
+
+    def workout(
+        self, start: int, end: int, kind: int = DANCING, title: str = "", app: str = MI_FITNESS
+    ) -> None:
+        self.db.execute(
+            "INSERT INTO exercise_session_record_table (uuid, app_info_id, start_time, "
+            "start_zone_offset, end_time, end_zone_offset, exercise_type, title) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (uuid.uuid4().bytes, self.apps[app], start, OFFSET, end, OFFSET, kind, title),
+        )
+
+    def energy(self, day: int, calories: float, app: str = MI_FITNESS) -> None:
+        """Health Connect stores (small) calories."""
+        epoch_days = (date(2026, 11, day) - EPOCH).days
+        self.db.execute(
+            "INSERT INTO active_calories_burned_record_table (app_info_id, local_date, energy) "
+            "VALUES (?, ?, ?)",
+            (self.apps[app], epoch_days, calories),
         )
 
     def zip(self, name: str = "Health Connect.zip") -> Path:
@@ -151,6 +185,35 @@ def test_reads_sleep_and_steps_of_the_watch_app_only(tmp_path: Path) -> None:
 
     [steps] = export.steps
     assert (steps.local_date, steps.steps) == (date(2026, 11, 9), 8974)  # phone steps not added
+
+
+def test_reads_workouts_and_active_kilocalories_of_the_watch_app(tmp_path: Path) -> None:
+    builder = ExportBuilder(tmp_path).with_activity()
+    builder.workout(at(9, 17, 10), at(9, 17, 52))
+    builder.workout(at(9, 11, 0), at(9, 12, 0), kind=53, app="cc.other.app")  # another app's walk
+    builder.workout(at(9, 20, 0), at(9, 20, 0))  # no duration: not a workout
+    builder.energy(9, 500_000.4)
+    builder.energy(9, 370_000.0)
+    builder.energy(9, 409_295.3, app=PHONE)
+    builder.energy(10, 460_000)
+    export = read_export(extract_db(builder.zip(), tmp_path), MI_FITNESS)
+
+    [workout] = export.workouts
+    assert (workout.local_start, workout.local_end) == (
+        datetime(2026, 11, 9, 17, 10),
+        datetime(2026, 11, 9, 17, 52),
+    )
+    assert workout.start_utc == datetime(2026, 11, 9, 13, 10, tzinfo=UTC)
+    assert (workout.exercise_type, workout.title, len(workout.uid)) == (DANCING, None, 32)
+    # Calories are summed per day for the watch's app only and given in kcal.
+    assert [(e.local_date.day, e.active_kcal) for e in export.energy] == [(9, 870), (10, 460)]
+    assert export.first_date == date(2026, 11, 9)
+
+
+def test_an_export_without_the_activity_tables_is_still_read(tmp_path: Path) -> None:
+    export = read_export(extract_db(night_and_nap(tmp_path), tmp_path), MI_FITNESS)
+    assert (export.workouts, export.energy) == ([], [])
+    assert len(export.sleep) == 2
 
 
 def test_nothing_from_an_unknown_app(tmp_path: Path) -> None:
@@ -467,6 +530,53 @@ async def test_watch_data_in_the_reports(make_client: Any, db: Factory, tmp_path
     assert '"steps": 14093' in dump
 
 
+async def test_workouts_and_active_kilocalories_in_the_reports(
+    make_client: Any, db: Factory, tmp_path: Path
+) -> None:
+    export = ExportBuilder(tmp_path).with_activity()
+    export.steps(9, 10412)
+    export.energy(9, 870_000)
+    export.workout(at(9, 17, 10), at(9, 17, 52))
+    export.energy(10, 460_000)  # a day with active kcal and no steps
+    source = FileSource(export.zip(), datetime(2026, 11, 10, 2, tzinfo=UTC))
+    client = make_client(watch_setup=WatchSetup(source))
+
+    with time_machine.travel(datetime(2026, 11, 9, 18, 30, tzinfo=UTC), tick=False):
+        await client.send("/evening")
+        await client.click_button("Лучше")
+        await client.click_button("60%")
+        await client.click_button(ru.BTN_FINISH)
+    with time_machine.travel(datetime(2026, 11, 10, 7, tzinfo=UTC), tick=False):
+        await client.send("/morning")
+        await client.click_button("Хорошо")
+        await client.click_button(ru.BTN_FINISH)
+        await client.send("/watch")
+        await client.send("/session")
+        brief = client.documents()[-1].document.data.decode()
+        await client.send("/week")
+        week = client.documents()[-1].document.data.decode()
+        await client.send("/export_all")
+        dump = client.documents()[-1].document.data.decode()
+
+    async with db() as s:
+        rows = (await s.scalars(select(WatchDailySteps).order_by(WatchDailySteps.local_date))).all()
+    assert [(r.steps, r.active_kcal) for r in rows] == [(10412, 870), (None, 460)]
+    for text in (brief, week):
+        assert (
+            "**Часы**\n"
+            "- Шаги: 10 412\n"
+            "- Активные ккал: 870\n"
+            "- Тренировка по часам: 17:10–17:52 (42 мин)"
+        ) in text
+        assert "**Часы**\n- Активные ккал: 460\n\n**Утро**" in text  # no steps: no steps line
+        assert ru.WORKOUT_COVERAGE.format(days=1, total=7) in text
+        # The evening before the morning carries the day's training.
+        assert "тренировка: по часам 17:10–17:52; утро — после сна: хорошо" in text
+        assert ru.H_WORKOUT in text
+        assert f"- {ru.H_WORKOUT_DAY}: 1 веч., утром заряд: — (данных недостаточно)" in text
+    assert '"watch_workouts"' in dump and '"active_kcal": 870' in dump
+
+
 async def test_reports_without_a_watch_are_unchanged(make_client: Any, db: Factory) -> None:
     client = make_client()
     with time_machine.travel(datetime(2026, 11, 9, 7, tzinfo=UTC), tick=False):
@@ -476,6 +586,7 @@ async def test_reports_without_a_watch_are_unchanged(make_client: Any, db: Facto
         await client.send("/week")
     week = client.documents()[-1].document.data.decode()
     assert "Часы" not in week and "Данные часов" not in week
+    assert "ренировк" not in week and "Дневник питания" not in week
 
 
 async def test_delete_me_removes_watch_data(make_client: Any, db: Factory, tmp_path: Path) -> None:
@@ -486,3 +597,4 @@ async def test_delete_me_removes_watch_data(make_client: Any, db: Factory, tmp_p
     await client.send("/delete_me")
     await client.click_button(ru.BTN_DELETE_YES)
     assert (await _count(db, WatchSleepSession), await _count(db, WatchDailySteps)) == (0, 0)
+    assert await _count(db, WatchWorkout) == 0

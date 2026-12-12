@@ -18,6 +18,7 @@ from recovery.db.models import (
     CycleStart,
     DayEpisode,
     DiscussionItem,
+    FoodDay,
     LoadEvent,
     Message,
     ParkedThought,
@@ -28,6 +29,7 @@ from recovery.db.models import (
     User,
     WatchDailySteps,
     WatchSleepSession,
+    WatchWorkout,
 )
 
 PER_USER = [
@@ -44,6 +46,8 @@ PER_USER = [
     DayEpisode,
     WatchSleepSession,
     WatchDailySteps,
+    WatchWorkout,
+    FoodDay,
     CycleStart,
 ]
 

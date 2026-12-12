@@ -517,7 +517,11 @@ def extra_questions_keyboard(user: User) -> InlineKeyboardMarkup:
 
 
 async def on_feature_toggle(
-    cb: CallbackQuery, callback_data: FeatureCb, bot: Bot, user: User
+    cb: CallbackQuery,
+    callback_data: FeatureCb,
+    bot: Bot,
+    user: User,
+    settings_changed: SettingsChanged,
 ) -> None:
     await cb.answer()
     if callback_data.f == "back":
@@ -525,6 +529,7 @@ async def on_feature_toggle(
         return
     if callback_data.f == CYCLE:
         user.cycle_enabled = not user.cycle_enabled  # marks are kept either way
+        await settings_changed(user)  # the daily "has it ended?" job comes and goes with it
     elif callback_data.f in FEATURE_SETS:
         off = set(user.disabled_features or ())
         off ^= {callback_data.f}
