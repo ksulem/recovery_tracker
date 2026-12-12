@@ -76,6 +76,8 @@ def fmt_date(d: date, with_weekday: bool = True) -> str:
 
 
 def fmt_period(start: date, end: date) -> str:
+    if start == end:
+        return fmt_date(end, False)
     if start.year == end.year and start.month == end.month:
         return f"{start.day}–{end.day} {MONTHS_GENITIVE[end.month - 1]} {end.year}"
     return f"{fmt_date(start, False)} – {fmt_date(end, False)}"

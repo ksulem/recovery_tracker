@@ -39,7 +39,17 @@ class NoteCb(CallbackData, prefix="nt"):
 
 
 class SessionCb(CallbackData, prefix="ss"):
-    op: str  # held | close | all | keep | skipnote
+    # close | all | keep | skipnote; held — "Сессия прошла" under briefs sent
+    # before the button carried its day (the day is then the message's date)
+    op: str
+
+
+class SessionDayCb(CallbackData, prefix="sd"):
+    # held        — "Сессия прошла" under a brief; d is the day the brief was made on
+    # show        — the mark of the session on d, with the two buttons below
+    # move | undo — another date for the mark / remove it
+    op: str
+    d: str  # ISO date
 
 
 class DeleteCb(CallbackData, prefix="del"):

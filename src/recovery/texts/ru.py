@@ -266,7 +266,26 @@ SESSION_NOTE_PROMPT = (
     "Что хочется сохранить с сессии? Это появится в следующей сводке. "
     "Можно написать или пропустить."
 )
-SESSION_SAVED = "Сессия отмечена. Следующая сводка будет за период с сегодняшнего дня."
+SESSION_SAVED = "Сохранено — появится в следующей сводке."
+SESSION_NO_NOTE = "Хорошо, без заметки."
+# The mark belongs to the day of the brief the button was under — the date is
+# named so that a press under an old brief is visible at once.
+SESSION_MARKED = "Сессия отмечена: {date}. Следующая сводка начнётся с этого дня."
+BTN_LAST_SESSION = "Прошлая сессия: {date}"
+BTN_SESSION_MOVE = "Другая дата"
+BTN_SESSION_UNDO = "Убрать отметку"
+SESSION_MOVE_PROMPT = (
+    "Какого числа была сессия? Например: 5.12 или 05.12.2026. /cancel — оставить как есть."
+)
+SESSION_MOVE_UNCLEAR = (
+    "Не получилось прочитать дату. Напиши, например, 5.12 — день не позже сегодняшнего "
+    "и не раньше трёх месяцев назад. /cancel — оставить как есть."
+)
+SESSION_MOVE_TAKEN = "На {date} сессия уже отмечена. Можно написать другую дату или /cancel."
+SESSION_MOVED = "Сессия перенесена на {date}. Следующая сводка начнётся с этого дня."
+SESSION_UNDONE = "Отметка о сессии {date} убрана."
+SESSION_UNDONE_ITEMS = " Пунктов, снова открытых для обсуждения: {count}."
+SESSION_GONE = "Этой отметки уже нет."
 
 # --- privacy ------------------------------------------------------------------
 _PRIVACY_STORED = (
